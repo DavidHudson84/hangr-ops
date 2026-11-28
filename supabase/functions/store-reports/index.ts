@@ -34,7 +34,7 @@ function frame(o: { org: string; eyebrow: string; title: string; right?: string;
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${w}px">
 <tr><td style="background:${INK};border-radius:12px 12px 0 0;padding:16px 22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
   <td width="40" valign="middle"><img src="${APP}email/hangr-mark.png" width="36" height="36" alt="" style="display:block;border:0"></td>
-  <td valign="middle" style="padding-left:10px"><div class="hs" style="font-family:${SERIF};font-size:22px;font-weight:600;color:${CLOUD};line-height:1.1">Hangr<span style="color:${ACCENT2}">.</span> <span style="font-family:'Courier New',monospace;font-size:13px;font-weight:700;letter-spacing:3px;color:${ACCENT2};vertical-align:2px">OPS</span></div>
+  <td valign="middle" style="padding-left:10px"><div class="hs" style="font-family:${SERIF};font-size:24px;font-weight:600;color:${CLOUD};line-height:1.1;white-space:nowrap">Hangr<span style="color:${ACCENT2}">.</span><span style="color:${ACCENT2};font-weight:500;margin-left:4px">Ops</span></div>
     <div class="hb" style="font-family:${SANS};font-size:12px;color:#8E99A8;margin-top:3px">${esc(o.org)}</div></td>
   ${o.right ? `<td align="right" valign="middle" class="hb" style="font-family:${SANS};font-size:12px;color:#C9CFD8;line-height:1.4">${o.right}</td>` : ''}
 </tr></table></td></tr>

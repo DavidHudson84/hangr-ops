@@ -7,7 +7,7 @@
 <title>Hangr Ops</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="30 30 420 420"%3E%3Crect x="30" y="30" width="420" height="420" rx="56" fill="%2316202E"/%3E%3Cg fill="none" stroke="%23B0894F" stroke-width="36"%3E%3Cpath d="M82 322V267a35 35 0 0 1 70 0V400"/%3E%3Cpath d="M202 262V197a35 35 0 0 1 70 0V400"/%3E%3Cpath d="M323 192V133a37 37 0 0 1 74 0V400"/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Geist:wght@400;500;600&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#16202E;--navy:#16202E;--blue:#2E6FBF;--accent:#8E6B38;--accent2:#B0894F;--brass:#B0894F;--cloud:#FAF8F2;--accent-soft:#F3EBDD;--bg:#F4F0E7;--card:#fff;--mute:#4B4E58;--line:#E3DCCD;--line2:#EEE8DC;--good:#2F7A4C;--good-bg:#E6F0E8;--bad:#B4402E;--bad-bg:#F8E5E0;--warn:#8E5A12;--warn-bg:#F6EBD5;--chip:#ECE6DA;--bar:#BFC6D0;--bar-hi:#16202E;
   --serif:"Fraunces",Georgia,serif;--sans:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--side:236px;color-scheme:light}
@@ -20,10 +20,10 @@ a{color:var(--ink);text-decoration-color:var(--brass);text-underline-offset:2px}
 #hdr{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--ink);color:#C9CFD8;display:flex;flex-direction:column;z-index:20}
 #hdr[hidden]{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;text-decoration:none;color:#fff}
-.brand svg{width:32px;height:32px;flex:none;border-radius:7px}
-.brand b{font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1;color:var(--cloud)}
+.brand svg{width:35px;height:35px;flex:none;border-radius:7px}
+.brand b{font-family:var(--serif);font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1;color:var(--cloud);white-space:nowrap}
 .brand b i,#mtop b i{font-style:normal;color:var(--brass)}
-.brand b span,#mtop b span{font-family:"DM Mono",ui-monospace,monospace;font-size:12px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--brass);vertical-align:3px;margin-left:4px}
+.brand b span,#mtop b span{font-weight:500;color:var(--brass);margin-left:.18em}
 .orgname{padding:0 18px 14px;font-size:12px;color:#8E99A8;border-bottom:1px solid rgba(255,255,255,.08)}
 .orgname select{width:100%;margin-top:4px;background:#1F2B3C;color:#fff;border:1px solid #33435A;padding:5px 8px;font-size:12px}
 #nav{flex:1;overflow-y:auto;padding:10px 10px 16px;scrollbar-width:thin;scrollbar-color:#33435A transparent}
@@ -101,6 +101,14 @@ details summary{cursor:pointer}
 svg text{font-size:11px;fill:var(--mute)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;flex:none}
+.seg button{border:0;background:none;padding:5px 11px;font:inherit;font-size:12.5px;color:var(--mute);cursor:pointer;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}.seg button:hover{color:var(--ink);background:var(--accent-soft)}
+.seg button.on{background:var(--ink);color:#fff}
+.row.ch{margin-bottom:12px}.row.ch h2{margin:0}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+th.sorth{cursor:pointer;user-select:none}th.sorth:hover{color:var(--ink)}
+th[data-dir="desc"]::after{content:" ▼";color:var(--brass);font-size:9px}th[data-dir="asc"]::after{content:" ▲";color:var(--brass);font-size:9px}
 @media print{#hdr,#mtop,#scrim,.noprint,#lb ~ *,.row.noprint,.ph{display:none!important}body,html{background:#fff}main{padding:0;margin:0}main > .row{display:none}.card{border:0;box-shadow:none}a{color:inherit;text-decoration:none}}
 @media (max-width:900px){
   #hdr{transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.3)}
@@ -119,23 +127,23 @@ svg text{font-size:11px;fill:var(--mute)}
 </head>
 <body>
 <aside id="hdr" hidden>
-  <a class="brand" href="#/"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i> <span>Ops</span></b></a>
+  <a class="brand" href="#/"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i><span>Ops</span></b></a>
   <div class="orgname"><span id="orgName"></span><select id="orgSel" hidden></select></div>
   <nav id="nav"></nav>
   <div class="me"><span id="who"></span><button id="outBtn">Sign out</button></div>
 </aside>
 <div id="scrim"></div>
-<div id="mtop"><button id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b>Hangr<i>.</i> <span>Ops</span></b><span class="cur" id="mcur"></span></div>
-<div id="lbrand"><div class="brand"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i> <span>Ops</span></b></div></div>
+<div id="mtop"><button id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b>Hangr<i>.</i><span>Ops</span></b><span class="cur" id="mcur"></span></div>
+<div id="lbrand"><div class="brand"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i><span>Ops</span></b></div></div>
 <main id="app"><p class="note">Loading…</p></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="marketing.js?v=20261129j"></script>
-<script src="labour.js?v=20261129j"></script>
-<script src="roles.js?v=20261129j"></script>
-<script src="accounts.js?v=20261129j"></script>
-<script src="growth.js?v=20261129j"></script>
-<script src="app.js?v=20261129j"></script>
+<script src="marketing.js?v=20261129l"></script>
+<script src="labour.js?v=20261129l"></script>
+<script src="roles.js?v=20261129l"></script>
+<script src="accounts.js?v=20261129l"></script>
+<script src="growth.js?v=20261129l"></script>
+<script src="app.js?v=20261129l"></script>
 </body>
 </html>

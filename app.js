@@ -297,7 +297,23 @@ async function ticketSeries(storeIds) {
   }
   return [...m.values()].sort((a, b) => a.week_end < b.week_end ? -1 : 1);
 }
-async function orderMix() { return S.cache.mix ||= (await sb.rpc('dash_order_mix', { p_org: S.org.id })).data || []; }
+/* ---------- reporting periods: one choice, remembered on this device, used by every card that has the switch ---------- */
+const PERIODS = [[7, 'Last week'], [30, 'Last month'], [91, '3 months'], [365, '12 months']];
+const perGet = (key, dflt) => { try { return +localStorage.getItem('hp_per_' + key) || dflt; } catch { return dflt; } };
+const perSet = (key, v) => { try { localStorage.setItem('hp_per_' + key, v); } catch { /* private window */ } };
+const perLabel = d => (PERIODS.find(p => p[0] === d) || [, d + ' days'])[1].toLowerCase();
+// segmented switch; extra = [[value,label]] shown first (e.g. 'Now')
+function periodSwitch(key, cur, extra = []) {
+  return `<span class="seg" data-per="${key}">${[...extra, ...PERIODS].map(([v, l]) => `<button type="button" data-v="${v}" class="${+v === +cur ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+}
+// any switch on the page: remember the choice and redraw the page in place
+document.addEventListener('click', e => {
+  const b = e.target.closest('.seg[data-per] button'); if (!b) return;
+  perSet(b.parentElement.dataset.per, b.dataset.v);
+  const y = window.scrollY; Promise.resolve(route(true)).then(() => setTimeout(() => window.scrollTo(0, y), 60));
+});
+async function orderMix(days = 84) { S.cache['mix' + days] ||= (await sb.rpc('dash_order_mix', { p_org: S.org.id, p_days: days })).data || []; return S.cache['mix' + days]; }
+async function custPeriod(days) { S.cache['cp' + days] ||= (await sb.rpc('dash_customers_period', { p_org: S.org.id, p_days: days })).data || []; return S.cache['cp' + days]; }
 async function aovCard(siSeries, wk, storeIds) {
   const series = await ticketSeries(storeIds);
   const lastT = series.length ? series[series.length - 1].week_end : null;
@@ -307,7 +323,8 @@ async function aovCard(siSeries, wk, storeIds) {
   const si = siSeries.find(w => w.week_end === wkT);
   A.ppo = si && A.cur ? si.r_pieces / series.find(w => w.week_end === wkT).r_orders : null;
   const aovSer = series.filter(w => w.r_orders && w.week_end <= wkT).slice(-52).map(w => ({ week_end: w.week_end, aov: w.retail / w.r_orders }));
-  const mix = (await orderMix()).filter(r => storeIds.includes(r.store_id));
+  const mixDays = perGet('mix', 91);
+  const mix = (await orderMix(mixDays)).filter(r => storeIds.includes(r.store_id));
   const agg = (kind, period) => { const m = new Map(); for (const r of mix.filter(r => r.kind === kind && r.period === period)) { const o = m.get(r.label) || { label: r.label, sort: r.sort, orders: 0, sales: 0 }; o.orders += +r.orders; o.sales += +r.sales; m.set(r.label, o); } return [...m.values()].sort((a, b) => a.sort - b.sort); };
   const cur = agg('band', 'cur'), ly = agg('band', 'ly'), tiers = agg('tier', 'cur');
   const tot = a => a.reduce((s, r) => ({ o: s.o + r.orders, s: s.s + r.sales }), { o: 0, s: 0 });
@@ -322,7 +339,7 @@ async function aovCard(siSeries, wk, storeIds) {
       ${tile('vs same week last year', money(A.ly, 2), pctTxt(pct(A.cur, A.ly)))}
     </div>
     <div style="margin-top:10px">${barChart(withRolling(aovSer, 'aov'), 'aov', 'avg', 130, 'Bars are $ per retail ticket each week; the brass line is the 12-week rolling average. Account customers are left out.')}</div>
-    ${cur.length ? `<h2 style="margin-top:14px">Order sizes <small>retail orders, last 12 weeks of Customer Orders loaded vs the same 12 weeks a year earlier</small></h2>
+    ${cur.length ? `<div class="row" style="margin-top:14px"><h2 style="margin:0">Order sizes <small>retail orders, ${perLabel(mixDays)} of Customer Orders loaded vs the same weeks a year earlier</small></h2><span class="sp"></span>${periodSwitch('mix', mixDays)}</div>
     <div class="grid g2"><div class="scroll"><table>
       <tr><th>Order value</th><th>Orders</th><th>% of orders</th><th>Last year</th><th>% of sales</th></tr>
       ${cur.map(r => { const l = ly.find(x => x.label === r.label); return `<tr><td>${esc(r.label)}</td><td>${num(r.orders)}</td><td>${(r.orders / tc.o * 100).toFixed(1)}%</td><td class="mu">${l && tl.o ? (l.orders / tl.o * 100).toFixed(1) + '%' : '–'}</td><td>${(r.sales / tc.s * 100).toFixed(1)}%</td></tr>`; }).join('')}
@@ -355,15 +372,47 @@ function tidyTables(root) {
       });
       if (txt > fig) cells.forEach(c => { if (!c.style.textAlign) c.style.textAlign = 'left'; });
     }
+    sortable(t);
+  });
+}
+/* click a heading to sort: numbers and dates by value, words A-Z; again to reverse. Totals stay at the bottom. */
+const sortVal = s => {
+  s = s.replace(/\([^)]*\)/g, '').trim(); if (!s || s === '–' || s === 'never') return null;
+  const n = s.replace(/[−]/g, '-').replace(/[$,%\s]|hrs?$|k$/gi, '');
+  if (/^[-+]?\d+(\.\d+)?$/.test(n)) return +n * (/k$/i.test(s) ? 1000 : 1);
+  const d = Date.parse(s.replace(/^(\d{1,2} \w{3,4}) (\d{2})$/, (m, a, y) => `${a} 20${y}`).replace('Sept', 'Sep'));
+  if (!isNaN(d) && /\d/.test(s) && /[a-z]/i.test(s)) return d;
+  return s.toLowerCase();
+};
+function sortable(t) {
+  const head = t.rows[0]; if (!head || ![...head.cells].every(c => c.tagName === 'TH') || t.closest('[data-nosort]')) return;
+  const body = [...t.rows].slice(1);
+  if (body.length < 3 || body.some(r => r.cells.length !== head.cells.length || [...r.cells].some(c => c.colSpan > 1 || c.rowSpan > 1))) return;
+  [...head.cells].forEach((th, i) => {
+    if (!th.textContent.trim()) return;
+    th.classList.add('sorth');
+    th.onclick = () => {
+      const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
+      [...head.cells].forEach(h => { delete h.dataset.dir; }); th.dataset.dir = dir;
+      const rows = [...t.rows].slice(1), tot = rows.filter(r => r.classList.contains('tot') || /^(total|group|all stores|all services|plant total)$/i.test(r.cells[0]?.textContent.trim()));
+      const rest = rows.filter(r => !tot.includes(r));
+      rest.sort((a, b) => {
+        const x = sortVal(a.cells[i].innerText), y = sortVal(b.cells[i].innerText);
+        if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1;
+        const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        return dir === 'asc' ? c : -c;
+      });
+      const par = rows[0].parentElement; [...rest, ...tot].forEach(r => par.appendChild(r));
+    };
   });
 }
 let tidyQ = 0;
 new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => tidyTables(app)); }).observe(app, { childList: true, subtree: true });
 
 /* ---------- routing ---------- */
-function route() {
+function route(keep) {
   const h = location.hash.replace(/^#\/?/, '').split('/');
-  markNav(); window.scrollTo(0, 0);
+  markNav(); if (!keep) window.scrollTo(0, 0);
   const go = (fn, ...a) => fn(...a).catch(e => { app.innerHTML = `<div class="card err">Something went wrong: ${esc(e.message || e)}</div>`; console.error(e); });
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
@@ -372,6 +421,7 @@ function route() {
   if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2]);
   if (h[0] === 'customers') return go(customersView, h[1] ? decodeURIComponent(h[1]) : '');
   if (h[0] === 'customer' && h[1]) return go(customerView, h[1]);
+  if (h[0] === 'list' && h[1] && h[2]) return go(custListView, h[1], h[2]);
   if (h[0] === 'admin' && isAdmin()) return go(adminView, h[1]);
   if (h[0] === 'group' && isAdmin()) return go(groupView, h[1]);
   if (isAdmin()) return go(groupView);
@@ -430,17 +480,28 @@ async function groupView(weekSel) {
 }
 
 async function customersSummaryCard(storeIds, perStore) {
-  const t = (await tiers()).filter(r => storeIds.includes(r.store_id) && !r.is_commercial);
-  const o = (await onceOnly()).filter(r => storeIds.includes(r.store_id));
-  const order = ['VIP', 'Regular', 'Casual', 'Lapsed'];
-  const count = (ids, tier) => t.filter(r => ids.includes(r.store_id) && r.tier === tier).reduce((a, r) => a + Number(r.customers), 0);
-  const one = ids => { const x = o.filter(r => ids.includes(r.store_id)); const a = x.reduce((s, r) => s + Number(r.one_visit), 0), b = x.reduce((s, r) => s + Number(r.total), 0); return b ? `${num(a)} <span class="mu">(${(a / b * 100).toFixed(0)}%)</span>` : '–'; };
+  const days = perGet('cust', 0);
   const lines = perStore ? S.stores.filter(s => storeIds.includes(s.id) && s.channel === 'retail').map(s => [s.name, [s.id]]) : [];
   lines.push(['Total', storeIds]);
-  return `<div class="card"><h2>Retail customers <small>account customers excluded · Lapsed = no order for 180+ days</small></h2><div class="scroll"><table>
-    <tr><th>Store</th>${order.map(x => `<th>${x}</th>`).join('')}<th>Visited once only</th></tr>
-    ${lines.map(([n, ids]) => `<tr class="${n === 'Total' ? 'tot' : ''}"><td>${esc(n)}</td>${order.map(x => `<td>${num(count(ids, x))}</td>`).join('')}<td>${one(ids)}</td></tr>`).join('')}
-  </table></div></div>`;
+  const sw = periodSwitch('cust', days, [[0, 'Now']]);
+  if (!days) {  // everyone on the books today, by tier
+    const t = (await tiers()).filter(r => storeIds.includes(r.store_id) && !r.is_commercial);
+    const o = (await onceOnly()).filter(r => storeIds.includes(r.store_id));
+    const order = ['VIP', 'Regular', 'Casual', 'Lapsed'];
+    const count = (ids, tier) => t.filter(r => ids.includes(r.store_id) && r.tier === tier).reduce((a, r) => a + Number(r.customers), 0);
+    const one = ids => { const x = o.filter(r => ids.includes(r.store_id)); const a = x.reduce((s, r) => s + Number(r.one_visit), 0), b = x.reduce((s, r) => s + Number(r.total), 0); return b ? `${num(a)} <span class="mu">(${(a / b * 100).toFixed(0)}%)</span>` : '–'; };
+    return `<div class="card"><div class="row ch"><h2>Retail customers <small>everyone on the books now · account customers excluded · Lapsed = no order for 180+ days</small></h2><span class="sp"></span>${sw}</div><div class="scroll"><table>
+      <tr><th>Store</th>${order.map(x => `<th>${x}</th>`).join('')}<th>Visited once only</th></tr>
+      ${lines.map(([n, ids]) => `<tr class="${n === 'Total' ? 'tot' : ''}"><td>${esc(n)}</td>${order.map(x => `<td>${num(count(ids, x))}</td>`).join('')}<td>${one(ids)}</td></tr>`).join('')}
+    </table></div></div>`;
+  }
+  const P = (await custPeriod(days)).filter(r => storeIds.includes(r.store_id));
+  const sum = (ids, k) => P.filter(r => ids.includes(r.store_id)).reduce((a, r) => a + Number(r[k] || 0), 0);
+  const w = P[0];
+  return `<div class="card"><div class="row ch"><h2>Retail customers <small>who ordered ${w ? `${fmtD(w.win_from)} to ${fmtD(w.win_to)}` : perLabel(days)} · tier by lifetime spend · account customers excluded</small></h2><span class="sp"></span>${sw}</div><div class="scroll"><table>
+    <tr><th>Store</th><th>Customers</th><th>VIP</th><th>Regular</th><th>Casual</th><th>New</th><th>Back after 6+ months</th><th>Only one order ever</th><th>Orders</th><th>Sales</th><th>$ per customer</th></tr>
+    ${lines.map(([n, ids]) => { const c = sum(ids, 'customers'), s = sum(ids, 'sales'); return `<tr class="${n === 'Total' ? 'tot' : ''}"><td>${esc(n)}</td><td>${num(c)}</td><td>${num(sum(ids, 'vip'))}</td><td>${num(sum(ids, 'regular'))}</td><td>${num(sum(ids, 'casual'))}</td><td>${num(sum(ids, 'new_customers'))}</td><td>${num(sum(ids, 'came_back'))}</td><td>${num(sum(ids, 'one_order'))}</td><td>${num(sum(ids, 'orders'))}</td><td>${money(s)}</td><td>${c ? money(s / c, 2) : '–'}</td></tr>`; }).join('')}
+  </table></div><p class="note">From Customer Orders, ending at the latest day loaded. VIP is $2,000+ lifetime, Regular $500+. New = first order fell in the period.</p></div>`;
 }
 
 /* ---------- store ---------- */
@@ -456,9 +517,9 @@ async function storeView(code, weekSel) {
   const [svc, mon, best, fresh, drift, comm, lab] = await Promise.all([
     sb.from('v_sales_week').select('service,channel,sales_gross,orders,pieces,week_end').eq('store_id', store.id).gte('week_end', addDays(wk, -84)).lte('week_end', wk),
     months(),
-    sb.from('v_customers').select('full_name,mobile,lifetime_spend,spend_12m,orders_12m,last_order,tier,days_since').eq('store_id', store.id).eq('is_commercial', false).order('spend_12m', { ascending: false }).limit(15),
-    sb.from('v_customers').select('full_name,mobile,first_order,lifetime_spend,order_count').eq('store_id', store.id).eq('is_commercial', false).not('first_order', 'is', null).gt('order_count', 0).order('first_order', { ascending: false }).limit(15),
-    sb.from('v_customers').select('full_name,mobile,lifetime_spend,last_order,days_since,tier,order_count').eq('store_id', store.id).eq('is_commercial', false).gte('lifetime_spend', 500).gte('days_since', 45).lte('days_since', 180).order('lifetime_spend', { ascending: false }).limit(15),
+    sb.from('v_customers').select('id,full_name,mobile,lifetime_spend,spend_12m,orders_12m,last_order,tier,days_since').eq('store_id', store.id).eq('is_commercial', false).order('spend_12m', { ascending: false }).limit(15),
+    sb.from('v_customers').select('id,full_name,mobile,first_order,lifetime_spend,order_count').eq('store_id', store.id).eq('is_commercial', false).not('first_order', 'is', null).gt('order_count', 0).order('first_order', { ascending: false }).limit(15),
+    sb.from('v_customers').select('id,full_name,mobile,lifetime_spend,last_order,days_since,tier,order_count').eq('store_id', store.id).eq('is_commercial', false).gte('lifetime_spend', 500).gte('days_since', 45).lte('days_since', 180).order('lifetime_spend', { ascending: false }).limit(15),
     sb.from('commentary').select('*').eq('store_id', store.id).eq('week_end', wk).maybeSingle(),
     isAdmin() ? sb.from('v_labour_week').select('week_end,cost').eq('store_id', store.id).neq('section', 'alterations').gte('week_end', addDays(wk, -77)).lte('week_end', wk) : Promise.resolve({ data: [] })]);
   const labW = new Map(); for (const r of lab.data || []) labW.set(r.week_end, (labW.get(r.week_end) || 0) + +(r.cost || 0));
@@ -506,9 +567,9 @@ async function storeView(code, weekSel) {
   </div>
   ${await customersSummaryCard([store.id], false)}
   <div class="grid g2">
-    ${custTable('Best customers, last 12 months', best.data, ['full_name', 'spend_12m', 'orders_12m', 'last_order'], ['Customer', 'Spend 12m', 'Orders', 'Last order'])}
-    ${custTable('Drifting: $500+ lifetime, 45 to 180 days since last order', drift.data, ['full_name', 'lifetime_spend', 'days_since', 'mobile'], ['Customer', 'Lifetime', 'Days', 'Mobile'])}
-    ${custTable('Newest customers', fresh.data, ['full_name', 'first_order', 'order_count', 'lifetime_spend'], ['Customer', 'First order', 'Orders', 'Spend'])}
+    ${custTable('Best customers, last 12 months', best.data, ['full_name', 'spend_12m', 'orders_12m', 'last_order'], ['Customer', 'Spend 12m', 'Orders', 'Last order'], `#/list/best/${code}`)}
+    ${custTable('Drifting: $500+ lifetime, 45 to 180 days since last order', drift.data, ['full_name', 'lifetime_spend', 'days_since', 'mobile'], ['Customer', 'Lifetime', 'Days', 'Mobile'], `#/list/drifting/${code}`)}
+    ${custTable('Newest customers', fresh.data, ['full_name', 'first_order', 'order_count', 'lifetime_spend'], ['Customer', 'First order', 'Orders', 'Spend'], `#/list/newest/${code}`)}
     <div class="card"><h2>Commentary <small>week ending ${fmtD(wk)}</small></h2>
       <textarea id="cm" placeholder="What happened this week? Staffing, weather, a big account, a complaint…">${esc(comm.data?.body || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn" id="cmSave">Save</button><span class="note" id="cmMsg">${comm.data ? `Last saved by ${esc(comm.data.author_name || '')} ${new Date(comm.data.updated_at).toLocaleString('en-AU')}` : ''}</span></div></div>
@@ -518,10 +579,43 @@ async function storeView(code, weekSel) {
     $('#cmMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : 'Saved.';
   };
 }
-function custTable(title, rows, cols, heads) {
+const custLink = (id, name) => `<a href="#/customer/${id}" target="_blank" rel="noopener">${esc(name || '(no name)')}</a>`;
+function custTable(title, rows, cols, heads, more) {
   const f = (k, v) => /spend/.test(k) ? money(v) : /order$|first_order|last_order/.test(k) && typeof v === 'string' && v.includes('-') ? fmtD(v) : v ?? '–';
-  return `<div class="card"><h2>${esc(title)}</h2><div class="scroll"><table><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr>
-    ${(rows || []).map(r => `<tr>${cols.map(k => `<td>${esc(f(k, r[k]))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="mu">None</td></tr>`}</table></div></div>`;
+  return `<div class="card"><div class="row ch"><h2>${esc(title)}</h2><span class="sp"></span>${more ? `<a class="btn ghost sm" href="${more}">See all</a>` : ''}</div><div class="scroll"><table><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr>
+    ${(rows || []).map(r => `<tr>${cols.map(k => `<td>${k === 'full_name' && r.id ? custLink(r.id, r[k]) : esc(f(k, r[k]))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="mu">None</td></tr>`}</table></div></div>`;
+}
+
+/* ---------- full customer lists for a store (Best / Drifting / Newest), sortable, with CSV ---------- */
+const CUST_LISTS = {
+  best: ['Best customers, last 12 months', 'by spend in the last 12 months', q => q.gt('spend_12m', 0).order('spend_12m', { ascending: false })],
+  drifting: ['Drifting customers', '$500+ lifetime, 45 to 180 days since their last order', q => q.gte('lifetime_spend', 500).gte('days_since', 45).lte('days_since', 180).order('lifetime_spend', { ascending: false })],
+  newest: ['Newest customers', 'first order in the last 90 days', q => q.not('first_order', 'is', null).gt('order_count', 0).gte('first_order', addDays(S.org.orders_as_of || new Date().toISOString().slice(0, 10), -90)).order('first_order', { ascending: false })],
+};
+async function custListView(kind, code) {
+  const L = CUST_LISTS[kind], store = S.stores.find(s => s.code === code);
+  if (!L || !store || !myStores().includes(store)) { app.innerHTML = '<div class="card">This list isn\'t available to your login.</div>'; return; }
+  app.innerHTML = `<p class="note">Loading…</p>`;
+  const rows = [];
+  for (let from = 0; from < 10000; from += 1000) {
+    const { data, error } = await L[2](sb.from('v_customers').select('id,full_name,mobile,email,tier,first_order,last_order,days_since,order_count,orders_12m,spend_12m,lifetime_spend').eq('store_id', store.id).eq('is_commercial', false)).range(from, from + 999);
+    if (error) throw error; rows.push(...data); if (data.length < 1000) break;
+  }
+  const cols = [['Customer', r => custLink(r.id, r.full_name)], ['Tier', r => esc(r.tier)], ['Mobile', r => esc(r.mobile || '')], ['Email', r => esc(r.email || '')],
+    ['First order', r => fmtD(r.first_order)], ['Last order', r => fmtD(r.last_order)], ['Days since', r => num(r.days_since)], ['Orders', r => num(r.order_count)],
+    ['Orders 12m', r => num(r.orders_12m)], ['Spend 12m', r => money(r.spend_12m)], ['Lifetime', r => money(r.lifetime_spend)]];
+  app.innerHTML = `${pageHead(esc(store.name), L[0], `<button class="btn ghost" id="csv">Download CSV</button>`)}
+  <div class="card"><h2>${num(rows.length)} customers <small>${L[1]} · click a column heading to sort · names open in a new tab</small></h2><div class="scroll"><table>
+    <tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>
+    ${rows.map(r => `<tr>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="mu">None</td></tr>`}
+  </table></div></div>`;
+  $('#csv').onclick = () => {
+    const keys = ['full_name', 'tier', 'mobile', 'email', 'first_order', 'last_order', 'days_since', 'order_count', 'orders_12m', 'spend_12m', 'lifetime_spend'];
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [keys.join(','), ...rows.map(r => keys.map(k => q(r[k])).join(','))].join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `${store.name} - ${L[0]}.csv`; a.click();
+  };
 }
 
 /* ---------- customers ---------- */
@@ -543,7 +637,7 @@ async function customersView(q) {
     if (error) { $('#cres').innerHTML = `<span class="err">${esc(error.message)}</span>`; return; }
     const sn = id => S.stores.find(s => s.id === id)?.name || '';
     $('#cres').innerHTML = `<div class="scroll"><table><tr><th>Customer</th><th>Store</th><th>Tier</th><th>Mobile</th><th>Last order</th><th>Orders</th><th>Spend 12m</th><th>Lifetime</th></tr>
-      ${data.map(c => `<tr class="click" onclick="location.hash='#/customer/${c.id}'"><td>${esc(c.full_name)} ${c.is_commercial ? '<span class="chip">account</span>' : ''}</td><td>${esc(sn(c.store_id))}</td><td>${c.tier}</td><td>${esc(c.mobile || '')}</td><td>${fmtD(c.last_order)}</td><td>${num(c.order_count)}</td><td>${money(c.spend_12m)}</td><td>${money(c.lifetime_spend)}</td></tr>`).join('') || '<tr><td colspan="8" class="mu">No matches</td></tr>'}
+      ${data.map(c => `<tr class="click" onclick="window.open('#/customer/${c.id}', '_blank')"><td>${esc(c.full_name)} ${c.is_commercial ? '<span class="chip">account</span>' : ''}</td><td>${esc(sn(c.store_id))}</td><td>${c.tier}</td><td>${esc(c.mobile || '')}</td><td>${fmtD(c.last_order)}</td><td>${num(c.order_count)}</td><td>${money(c.spend_12m)}</td><td>${money(c.lifetime_spend)}</td></tr>`).join('') || '<tr><td colspan="8" class="mu">No matches</td></tr>'}
     </table></div><p class="note">Showing up to 100, highest 12-month spend first.</p>`;
   };
   $('#cs').onsubmit = e => { e.preventDefault(); run(); };
@@ -552,16 +646,17 @@ async function customersView(q) {
 
 const SVC_GROUPS = { shirts: 'Shirts', dry_cleaning: 'Dry cleaning', household: 'Household (doonas, blankets)', wash_fold: 'Wash & fold', repairs: 'Repairs & alterations', curtains: 'Curtains', formal: 'Wedding & formal', shoes_leather: 'Shoes & leather' };
 async function serviceCard(id) {
-  const [{ data: rows }, { data: org }] = await Promise.all([
-    sb.from('customer_services').select('grp,orders,sales,first_used,last_used').eq('customer_id', id),
-    sb.from('orgs').select('services_from,services_to').eq('id', S.org.id).maybeSingle()]);
+  const days = perGet('svc', 365);
+  const { data: rows } = await sb.rpc('customer_services_period', { p_customer: id, p_days: days });
+  const { data: org } = await sb.from('orgs').select('services_from,services_to').eq('id', S.org.id).maybeSingle();
   if (!org?.services_from) return '';
   const by = Object.fromEntries((rows || []).map(r => [r.grp, r]));
-  return `<div class="card"><h2>Services used <small>orders from ${fmtD(org.services_from)} to ${fmtD(org.services_to)}</small></h2><div class="scroll"><table>
+  const from = rows?.[0]?.win_from || (addDays(org.services_to, 1 - days) > org.services_from ? addDays(org.services_to, 1 - days) : org.services_from);
+  return `<div class="card"><div class="row ch"><h2>Services used <small>orders from ${fmtD(from)} to ${fmtD(org.services_to)}</small></h2><span class="sp"></span>${periodSwitch('svc', days)}</div><div class="scroll"><table>
     <tr><th>Service</th><th>Orders</th><th>Spend</th><th>First</th><th>Last</th></tr>
     ${Object.entries(SVC_GROUPS).map(([g, n]) => { const r = by[g]; return r ? `<tr><td>${n}</td><td>${num(r.orders)}</td><td>${money(r.sales)}</td><td>${fmtD(r.first_used)}</td><td>${fmtD(r.last_used)}</td></tr>`
-      : `<tr class="mu"><td>${n}</td><td colspan="4">never</td></tr>`; }).join('')}
-  </table></div><p class="note">From the Sales Incoming by service and order uploads. An order with two services counts under both.</p></div>`;
+      : `<tr class="mu"><td>${n}</td><td colspan="4">none in this period</td></tr>`; }).join('')}
+  </table></div><p class="note">From the Sales Incoming by service and order uploads, loaded from ${fmtD(org.services_from)}, so a longer period only reaches back that far. An order with two services counts under both.</p></div>`;
 }
 async function customerHistoryCard(id) {
   const { data: h } = await sb.rpc('customer_marketing_history', { p_customer: id });

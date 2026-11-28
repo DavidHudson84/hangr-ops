@@ -137,7 +137,7 @@ async function mkLoyalty(el) {
     ${months.map(m => `<h2 style="margin-top:14px">${new Date(m + 'T00:00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</h2><div class="scroll"><table>
       <tr><th>Store</th><th>Prize</th><th>Winner</th><th>Mobile</th><th>Lifetime</th><th>Eligible</th><th>Status</th><th></th></tr>
       ${picks.filter(p => p.month === m).map(p => `<tr><td>${esc(sn(p.store_id))}</td><td>${p.kind === 'draw' ? '$200 credit' : 'Free order'}</td>
-        <td>${p.customer_id ? `<a href="#/customer/${p.customer_id}">${esc(p.customers?.full_name || '')}</a>` : '<span class="mu">nobody eligible</span>'}</td><td>${esc(p.customers?.mobile || '')}</td><td>${money(p.customers?.lifetime_spend)}</td><td>${num(p.eligible)}</td><td>${statusChip(p.status)}</td>
+        <td>${p.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${p.customer_id}">${esc(p.customers?.full_name || '')}</a>` : '<span class="mu">nobody eligible</span>'}</td><td>${esc(p.customers?.mobile || '')}</td><td>${money(p.customers?.lifetime_spend)}</td><td>${num(p.eligible)}</td><td>${statusChip(p.status)}</td>
         <td>${p.status === 'pending' && p.customer_id ? `<button class="btn ghost" style="padding:2px 8px" data-redraw="${p.id}">Redraw</button> <button class="btn" style="padding:2px 8px" data-conf="${p.id}">Confirm</button>` : ''}
           ${p.status === 'confirmed' ? `<label style="display:inline;margin:0"><input type="checkbox" data-ct="${p.id}" ${p.contacted_at ? 'checked' : ''}> contacted</label> <label style="display:inline;margin:0"><input type="checkbox" data-cr="${p.id}" ${p.credit_applied_at ? 'checked' : ''}> ${p.kind === 'draw' ? 'credit applied' : 'discount given'}</label>` : ''}</td></tr>`).join('')}
     </table></div>`).join('') || '<p class="note" style="margin-top:12px">No picks yet.</p>'}</div>`;
@@ -225,7 +225,7 @@ async function mkResults(el) {
   <div class="card"><h2>Waiting to go</h2><div class="scroll"><table><tr><th>When</th><th>Type</th><th>Messages</th></tr>
     ${Object.entries(qb).map(([k, v]) => { const [d, c] = k.split('|'); return `<tr><td>${esc(d)}</td><td>${esc(c)}</td><td>${num(v)}</td></tr>`; }).join('') || '<tr><td colspan="3" class="mu">Queue is empty</td></tr>'}</table></div></div>
   <div class="card"><h2>Latest activity</h2><div class="scroll"><table><tr><th>When</th><th>Type</th><th>Mobile</th><th>Status</th><th>Note</th></tr>
-    ${(recent || []).map(r => `<tr><td>${new Date(r.sent_at || r.created_at).toLocaleString('en-AU')}</td><td>${esc(r.template_key || r.category)}</td><td>${r.customer_id ? `<a href="#/customer/${r.customer_id}">${esc(r.mobile)}</a>` : esc(r.mobile)}</td><td>${statusChip(r.status)}</td><td class="mu">${esc(r.error || '')}</td></tr>`).join('')}</table></div></div>`;
+    ${(recent || []).map(r => `<tr><td>${new Date(r.sent_at || r.created_at).toLocaleString('en-AU')}</td><td>${esc(r.template_key || r.category)}</td><td>${r.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${r.customer_id}">${esc(r.mobile)}</a>` : esc(r.mobile)}</td><td>${statusChip(r.status)}</td><td class="mu">${esc(r.error || '')}</td></tr>`).join('')}</table></div></div>`;
   discountUseCard($('#discUse'));
 }
 async function discountUseCard(el) {
@@ -256,7 +256,7 @@ async function mkOptouts(el) {
     <table><tr><th>Mobile</th><th>When</th><th>Why</th><th></th></tr>${(sup || []).map(s => `<tr><td>${esc(s.mobile)}</td><td>${fmtD(s.opted_out_at.slice(0, 10))}</td><td class="mu">${esc(s.reason || '')}</td><td><button class="btn ghost" style="padding:2px 8px" data-um="${esc(s.mobile)}">Remove</button></td></tr>`).join('')}</table></div>
     <div class="card"><h2>Do not contact <small>no marketing; service messages still go</small></h2>
     <p class="note">Add someone from their customer page.</p>
-    <table><tr><th>Customer</th><th>Why</th><th></th></tr>${(dnc || []).map(d => `<tr><td><a href="#/customer/${d.customer_id}">${esc(d.customers?.full_name || '')}</a></td><td class="mu">${esc(d.reason || '')}</td><td><button class="btn ghost" style="padding:2px 8px" data-ud="${d.customer_id}">Remove</button></td></tr>`).join('')}</table></div></div>`;
+    <table><tr><th>Customer</th><th>Why</th><th></th></tr>${(dnc || []).map(d => `<tr><td><a target="_blank" rel="noopener" href="#/customer/${d.customer_id}">${esc(d.customers?.full_name || '')}</a></td><td class="mu">${esc(d.reason || '')}</td><td><button class="btn ghost" style="padding:2px 8px" data-ud="${d.customer_id}">Remove</button></td></tr>`).join('')}</table></div></div>`;
   $('#oAdd').onclick = async () => {
     const d = $('#oMob').value.replace(/\D/g, ''); const m = d.startsWith('614') && d.length === 11 ? '+' + d : d.startsWith('04') && d.length === 10 ? '+61' + d.slice(1) : null;
     if (!m) { alert('That doesn\'t look like an Australian mobile.'); return; }
@@ -386,7 +386,7 @@ async function mkChecks(el, weeks = 4) {
     ${flagged.map((f, i) => `<tr data-only-unknown="${f.flags.length === 1 && f.flags[0] === 'customer_unknown' ? 1 : 0}" data-ok="${f.outcome === 'ok' ? 1 : 0}"><td>${fmtD(f.date)}</td><td>${esc(f.store)}</td>
       <td><a href="${POS_RECEIPT}${esc(f.receipt)}" target="_blank" rel="noopener" title="Open in My Clean POS">${esc(f.order_no || 'open')}</a></td><td>${esc(f.discount_name)}</td>
       <td>${money(f.discount, 2)}</td><td>${money(f.full_price, 2)}</td><td>${f.pct ?? '–'}%</td><td>${esc(f.employee || '')}</td>
-      <td>${f.customer_id ? `<a href="#/customer/${f.customer_id}">${esc(f.customer || '')}</a>` : '<span class="mu">not matched</span>'}</td><td>${f.prev_order ? fmtD(f.prev_order) : '<span class="mu">–</span>'}</td><td>${chips(f)}</td>
+      <td>${f.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${f.customer_id}">${esc(f.customer || '')}</a>` : '<span class="mu">not matched</span>'}</td><td>${f.prev_order ? fmtD(f.prev_order) : '<span class="mu">–</span>'}</td><td>${chips(f)}</td>
       <td style="min-width:230px"><select data-rv="${i}"><option value="">Not checked</option>${[['checking', 'Checking'], ['ok', 'OK, allowed'], ['misuse', 'Misuse']].map(([v, n]) => `<option value="${v}" ${v === f.outcome ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <input data-rn="${i}" placeholder="note, e.g. what the trail showed" value="${esc(f.note || '')}" style="width:100%;margin-top:4px">
         ${f.reviewed_by ? `<div class="mu" style="font-size:11px">${esc(f.reviewed_by)} · ${new Date(f.reviewed_at).toLocaleDateString('en-AU')}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="mu">Nothing flagged</td></tr>'}
