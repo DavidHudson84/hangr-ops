@@ -21,8 +21,8 @@ const pct = (a: number, b: number | null | undefined) => (b ? (a / b - 1) * 100 
 const pctTxt = (p: number | null) => p == null ? '–' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1) + '%';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // Hangr brand (same palette as the app): navy ink, warm paper, bronze accent
-const GREEN = '#2F7A4C', RED = '#B4402E', INK = '#16202E', MUTE = '#5E6B7C', LINE = '#E4DFD4', BLUE = '#2E6FBF', GREY = '#CFC6B5',
-  PAPER = '#F6F4EF', ACCENT = '#9A733B', ACCENT2 = '#C9A46A', HL = '#F7F1E6';
+const GREEN = '#2F7A4C', RED = '#B4402E', INK = '#16202E', MUTE = '#4B4E58', LINE = '#E3DCCD', BLUE = '#2E6FBF', GREY = '#CFC6B5',
+  PAPER = '#F4F0E7', ACCENT = '#8E6B38', ACCENT2 = '#B0894F', CLOUD = '#FAF8F2', HL = '#F7F1E6';
 const SERIF = "Georgia,'Times New Roman',serif", SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 // one frame for every Hangr Ops email: navy band with the hanger mark, white card, small footer
 function frame(o: { org: string; eyebrow: string; title: string; right?: string; body: string; button?: [string, string]; width?: number }) {
@@ -33,8 +33,8 @@ function frame(o: { org: string; eyebrow: string; title: string; right?: string;
 <body style="margin:0;padding:0;background:${PAPER}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER}"><tr><td align="center" style="padding:20px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${w}px">
 <tr><td style="background:${INK};border-radius:12px 12px 0 0;padding:16px 22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-  <td width="40" valign="middle"><img src="${APP}email/hangr-mark.png" width="36" height="36" alt="" style="display:block;border:0;border-radius:8px"></td>
-  <td valign="middle" style="padding-left:10px"><div class="hs" style="font-family:${SERIF};font-size:20px;font-weight:600;color:#ffffff;line-height:1.1">Hangr <span style="color:${ACCENT2};font-weight:400">Ops</span></div>
+  <td width="40" valign="middle"><img src="${APP}email/hangr-mark.png" width="36" height="36" alt="" style="display:block;border:0"></td>
+  <td valign="middle" style="padding-left:10px"><div class="hs" style="font-family:${SERIF};font-size:22px;font-weight:600;color:${CLOUD};line-height:1.1">Hangr<span style="color:${ACCENT2}">.</span> <span style="font-family:'Courier New',monospace;font-size:13px;font-weight:700;letter-spacing:3px;color:${ACCENT2};vertical-align:2px">OPS</span></div>
     <div class="hb" style="font-family:${SANS};font-size:12px;color:#8E99A8;margin-top:3px">${esc(o.org)}</div></td>
   ${o.right ? `<td align="right" valign="middle" class="hb" style="font-family:${SANS};font-size:12px;color:#C9CFD8;line-height:1.4">${o.right}</td>` : ''}
 </tr></table></td></tr>
