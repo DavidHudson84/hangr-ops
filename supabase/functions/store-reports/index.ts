@@ -20,7 +20,33 @@ const money = (n: number | null | undefined, dp = 2) => n == null ? '–' : (n <
 const pct = (a: number, b: number | null | undefined) => (b ? (a / b - 1) * 100 : null);
 const pctTxt = (p: number | null) => p == null ? '–' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1) + '%';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const GREEN = '#1f7a3d', RED = '#b42318', INK = '#16202c', MUTE = '#5b6675', LINE = '#e3e7ec', BLUE = '#1f5fa0', GREY = '#b8c3cf';
+// Hangr brand (same palette as the app): navy ink, warm paper, bronze accent
+const GREEN = '#2F7A4C', RED = '#B4402E', INK = '#16202E', MUTE = '#5E6B7C', LINE = '#E4DFD4', BLUE = '#2E6FBF', GREY = '#CFC6B5',
+  PAPER = '#F6F4EF', ACCENT = '#9A733B', ACCENT2 = '#C9A46A', HL = '#F7F1E6';
+const SERIF = "Georgia,'Times New Roman',serif", SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+// one frame for every Hangr Ops email: navy band with the hanger mark, white card, small footer
+function frame(o: { org: string; eyebrow: string; title: string; right?: string; body: string; button?: [string, string]; width?: number }) {
+  const w = o.width || 720;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Geist:wght@400;600&display=swap" rel="stylesheet">
+<style>@media screen{.hs{font-family:'Fraunces',Georgia,serif!important}.hb{font-family:'Geist',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif!important}}</style></head>
+<body style="margin:0;padding:0;background:${PAPER}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER}"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${w}px">
+<tr><td style="background:${INK};border-radius:12px 12px 0 0;padding:16px 22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+  <td width="40" valign="middle"><img src="${APP}email/hangr-mark.png" width="36" height="36" alt="" style="display:block;border:0;border-radius:8px"></td>
+  <td valign="middle" style="padding-left:10px"><div class="hs" style="font-family:${SERIF};font-size:20px;font-weight:600;color:#ffffff;line-height:1.1">Hangr <span style="color:${ACCENT2};font-weight:400">Ops</span></div>
+    <div class="hb" style="font-family:${SANS};font-size:12px;color:#8E99A8;margin-top:3px">${esc(o.org)}</div></td>
+  ${o.right ? `<td align="right" valign="middle" class="hb" style="font-family:${SANS};font-size:12px;color:#C9CFD8;line-height:1.4">${o.right}</td>` : ''}
+</tr></table></td></tr>
+<tr><td class="hb" style="background:#ffffff;border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:24px 22px;font-family:${SANS};color:${INK};font-size:14px;line-height:1.5">
+  <div style="font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:${ACCENT}">${o.eyebrow}</div>
+  <div class="hs" style="font-family:${SERIF};font-size:26px;font-weight:600;line-height:1.15;color:${INK};margin:4px 0 0">${o.title}</div>
+  ${o.body}
+  ${o.button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr><td style="background:${INK};border-radius:8px"><a href="${o.button[1]}" style="display:inline-block;padding:10px 18px;font-family:${SANS};font-size:14px;font-weight:600;color:#ffffff;text-decoration:none">${o.button[0]}</a></td></tr></table>` : ''}
+</td></tr>
+<tr><td align="center" class="hb" style="padding:14px 10px 4px;font-family:${SANS};font-size:11px;color:#8E8676">Sent by Hangr Ops for ${esc(o.org)} · <a href="${APP}" style="color:#8E8676">ops.hangr.au</a></td></tr>
+</table></td></tr></table></body></html>`;
+}
 const col = (p: number | null) => p == null ? MUTE : p >= 0 ? GREEN : RED;
 const arrow = (p: number | null) => p == null ? '' : p >= 0 ? '▲' : '▼';
 const chg = (a: number, b: number | null | undefined) => { const p = pct(a, b); if (b == null) return '<span style="color:' + MUTE + '">no figure</span>';
@@ -61,7 +87,7 @@ function build(r: R, opts: { labour: boolean }) {
   if (lab) insight.push(['Counter wages', `${money(lab.cost)} for ${lab.hours} hours, ${wage!.toFixed(1)}% of sales ex GST${lab.with ? ` with ${esc(lab.with)}` : ''} (12-week ${wage12!.toFixed(1)}%).`]);
 
   const tile = (label: string, big: string, sub: string) => `<td valign="top" style="width:50%;padding:6px"><div style="border:1px solid ${LINE};border-radius:10px;padding:14px">
-    <div style="color:${MUTE};font-size:13px">${label}</div><div style="font-size:24px;font-weight:700;color:${INK};margin:4px 0">${big}</div><div style="font-size:13px">${sub}</div></div></td>`;
+    <div style="color:${MUTE};font-size:13px">${label}</div><div class="hs" style="font-family:${SERIF};font-size:25px;font-weight:600;color:${INK};margin:4px 0">${big}</div><div style="font-size:13px">${sub}</div></div></td>`;
   const tiles = [
     tile('vs the same week last year', pctTxt(pY), `${chg(cur.sales, cur.ly)}<br><span style="color:${MUTE}">Last year ${money(cur.ly)}</span>`),
     tile('12-week average', money(cur.avg12), `${chg(cur.avg12, r.ly_avg12)} vs last year<br><span style="color:${up ? GREEN : RED}">${up ? '▲ Rising' : '▼ Falling'} ${run} week${run === 1 ? '' : 's'} running</span>`),
@@ -72,13 +98,13 @@ function build(r: R, opts: { labour: boolean }) {
 
   const stores = (r.all_stores as R[]).filter(s => s.sales != null);
   const sum = (k: string) => stores.reduce((t, s) => t + (s[k] ?? 0), 0);
-  const storeRow = (s: R, bold = false) => `<tr style="${bold ? 'font-weight:700' : s.store === r.store ? 'background:#f1f6fb' : ''}">${cell(esc(s.store))}${num(money(s.sales))}
+  const storeRow = (s: R, bold = false) => `<tr style="${bold ? 'font-weight:700' : s.store === r.store ? `background:${HL}` : ''}">${cell(esc(s.store))}${num(money(s.sales))}
     ${num(pctTxt(pct(s.sales, s.lw)), `color:${col(pct(s.sales, s.lw))}`)}${num(pctTxt(pct(s.sales, s.ly)), `color:${col(pct(s.sales, s.ly))}`)}${num(money(s.avg12))}${num(pctTxt(pct(s.avg12, s.avg12_ly)), `color:${col(pct(s.avg12, s.avg12_ly))}`)}</tr>`;
 
   const maxW = Math.max(...W.map(w => Math.max(w.sales, w.ly ?? 0)));
   const bar = (v: number | null, colr: string) => v == null ? '' : `<table cellpadding="0" cellspacing="0" style="width:${Math.max(1, Math.round(v / maxW * 100))}%"><tr><td style="background:${colr};height:7px;line-height:7px;font-size:1px">&nbsp;</td></tr></table>`;
   const weekRows = W.map((w, i) => { const aUp = i === 0 ? avgs[avgs.length - 13] <= w.avg12 : W[i - 1].avg12 <= w.avg12, p = pct(w.sales, w.ly);
-    return `<tr style="${i === W.length - 1 ? 'background:#f1f6fb;font-weight:600' : ''}">${cell(dShort(w.we), 'white-space:nowrap')}${num(money(w.sales))}
+    return `<tr style="${i === W.length - 1 ? `background:${HL};font-weight:600` : ''}">${cell(dShort(w.we), 'white-space:nowrap')}${num(money(w.sales))}
       ${cell(bar(w.sales, BLUE) + '<div style="height:2px"></div>' + bar(w.ly, GREY), 'width:28%')}${num(money(w.disc))}
       ${num(`<span style="color:${aUp ? GREEN : RED}">${aUp ? '▲' : '▼'}</span> ${money(w.avg12)}`)}${num(money(w.ly))}${num(pctTxt(p), `color:${col(p)}`)}</tr>`; }).join('');
 
@@ -86,15 +112,14 @@ function build(r: R, opts: { labour: boolean }) {
   const svcRow = (s: R) => { const p = pct(s.sales, s.avg12); return `<tr>${cell(esc(s.service))}${num(money(s.sales))}${num(pctTxt(p), `color:${col(p)}`)}${num(String(s.pieces ?? ''))}${num(s.pieces ? money(s.sales / s.pieces) : '–')}${num(svcTot ? (s.sales / svcTot * 100).toFixed(1) + '%' : '')}</tr>`; };
   const restRow = rest.length ? `<tr>${cell(`${rest.length} smaller services`)}${num(money(rest.reduce((t, s) => t + s.sales, 0)))}${num('')}${num(String(rest.reduce((t, s) => t + (s.pieces || 0), 0)))}${num('')}${num((rest.reduce((t, s) => t + s.sales, 0) / svcTot * 100).toFixed(1) + '%')}</tr>` : '';
 
-  const h2 = (t: string, sub = '') => `<div style="font-size:17px;font-weight:700;color:${INK};margin:26px 0 2px">${t}</div>${sub ? `<div style="color:${MUTE};font-size:13px;margin-bottom:8px">${sub}</div>` : ''}`;
-  const th = (t: string, right = true) => `<th style="text-align:${right ? 'right' : 'left'};padding:7px 8px;border-bottom:2px solid ${LINE};color:${MUTE};font-weight:600;font-size:12px;white-space:nowrap">${t}</th>`;
+  const h2 = (t: string, sub = '') => `<div class="hs" style="font-family:${SERIF};font-size:18px;font-weight:600;color:${INK};margin:28px 0 2px">${t}</div>${sub ? `<div style="color:${MUTE};font-size:13px;margin-bottom:8px">${sub}</div>` : ''}`;
+  const th = (t: string, right = true) => `<th style="text-align:${right ? 'right' : 'left'};padding:7px 8px;border-bottom:1px solid ${LINE};background:#FAF8F4;color:${MUTE};font-weight:600;font-size:12px;white-space:nowrap">${t}</th>`;
   const table = (head: string, body: string) => `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13px;color:${INK}"><tr>${head}</tr>${body}</table>`;
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f4f6f8"><div style="max-width:720px;margin:0 auto;background:#fff;padding:24px 20px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${INK}">
-  <table style="width:100%"><tr><td><div style="letter-spacing:1.5px;font-size:12px;color:${MUTE}">MASTER DRY CLEANERS</div><div style="font-size:22px;font-weight:700">Weekly sales · ${esc(r.store)}</div></td>
-  <td style="text-align:right;font-size:13px;color:${MUTE}">Week ending<br><b style="color:${INK}">Sunday ${dLong(r.week_end)}</b></td></tr></table>
-  <div style="border:1px solid ${LINE};border-radius:12px;padding:18px;margin-top:16px"><div style="color:${MUTE};font-size:14px">${esc(r.store)} — sales this week</div>
-    <div style="font-size:40px;font-weight:700;margin:4px 0">${money(cur.sales)}</div><div style="font-size:14px">${chg(cur.sales, prev.sales)} vs last week</div></div>
+  const html = frame({ org: r.org || 'Master Dry Cleaners', eyebrow: 'Weekly sales', title: esc(r.store),
+    right: `Week ending<br><b style="color:#ffffff">Sunday ${dLong(r.week_end)}</b>`, button: [`Open ${esc(r.store)} in Hangr Ops`, `${APP}#/store/${esc(r.store_code || '')}/${r.week_end}`], body: `
+  <div style="border:1px solid ${LINE};border-radius:12px;padding:18px;margin-top:18px;background:#FCFAF6"><div style="color:${MUTE};font-size:14px">Sales this week</div>
+    <div class="hs" style="font-family:${SERIF};font-size:40px;font-weight:600;margin:4px 0;color:${INK}">${money(cur.sales)}</div><div style="font-size:14px">${chg(cur.sales, prev.sales)} vs last week</div></div>
   <table style="width:100%;margin:6px -6px 0" cellpadding="0" cellspacing="0"><tr>${tiles[0]}${tiles[1]}</tr><tr>${tiles[2]}${tiles[3]}</tr></table>
   ${h2('Key points', `${esc(r.store)} · week ending ${dShort(r.week_end)} ${d(r.week_end).getUTCFullYear()}`)}
   <table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:14px">${insight.map(([k, v]) => `<tr><td valign="top" style="padding:9px 10px 9px 0;border-bottom:1px solid ${LINE};font-weight:600;width:150px">${k}</td><td style="padding:9px 0;border-bottom:1px solid ${LINE};color:#33404f">${v}</td></tr>`).join('')}</table>
@@ -108,8 +133,7 @@ function build(r: R, opts: { labour: boolean }) {
   ${table(th('Service', false) + th('Sales') + th('vs 12-wk avg') + th('Pieces') + th('Per piece') + th('Share'), top.map(svcRow).join('') + restRow
     + `<tr style="font-weight:700">${cell('All services')}${num(money(svcTot))}${num('')}${num(String(svc.reduce((t, s) => t + (s.pieces || 0), 0)))}${num('')}${num('100%')}</tr>`)}
   <p style="color:${MUTE};font-size:12px;margin-top:26px;line-height:1.5"><b>How the numbers work.</b> Sales are My Clean POS Sales Incoming for the store, Monday to Sunday, after discounts and including GST. The 12-week average is the last 12 weeks including this one. “Last year” is the same week 52 weeks earlier. Every change is measured against the earlier figure.${lab ? ' Counter wages are Employment Hero hours at each person’s cost per hour (wages and super), without WorkCover, as a share of sales ex GST, leaving out work sent out such as shoe repairs' + (lab.with ? `, counting ${esc(lab.with)} with this store (its sales and its driver)` : '') + '.' : ''} Figures are locked once loaded, so this report won’t change later.</p>
-  <p style="font-size:13px"><a href="${APP}#/store/${esc(r.store_code || '')}/${r.week_end}" style="color:${BLUE}">Open ${esc(r.store)} in Hangr Ops</a></p>
-  </div></body></html>`;
+` });
   const subject = `${r.store} weekly sales, w/e ${dShort(r.week_end)}: ${money(cur.sales, 0)} (${pctTxt(pW)} on last week, ${pctTxt(pY)} on last year)`;
   return { html, subject };
 }
@@ -121,11 +145,11 @@ function buildMarketing(r: R) {
   const pc = (x: number | null) => x == null ? '–' : (x * 100).toFixed(1) + '%';
   const extra = (x: R) => x.held >= 20 && x.sent ? (x.sales / x.sent - x.held_sales / x.held) * x.sent : null;
   const roi = (x: R) => { const e = extra(x); return e != null && x.cost > 0 ? e / x.cost : null; };
-  const h2 = (t: string, sub = '') => `<div style="font-size:17px;font-weight:700;color:${INK};margin:26px 0 2px">${t}</div>${sub ? `<div style="color:${MUTE};font-size:13px;margin-bottom:8px">${sub}</div>` : ''}`;
-  const th = (t: string, right = true) => `<th style="text-align:${right ? 'right' : 'left'};padding:7px 8px;border-bottom:2px solid ${LINE};color:${MUTE};font-weight:600;font-size:12px;white-space:nowrap">${t}</th>`;
+  const h2 = (t: string, sub = '') => `<div class="hs" style="font-family:${SERIF};font-size:18px;font-weight:600;color:${INK};margin:28px 0 2px">${t}</div>${sub ? `<div style="color:${MUTE};font-size:13px;margin-bottom:8px">${sub}</div>` : ''}`;
+  const th = (t: string, right = true) => `<th style="text-align:${right ? 'right' : 'left'};padding:7px 8px;border-bottom:1px solid ${LINE};background:#FAF8F4;color:${MUTE};font-weight:600;font-size:12px;white-space:nowrap">${t}</th>`;
   const table = (head: string, body: string) => `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13px;color:${INK}"><tr>${head}</tr>${body}</table>`;
   const tile = (label: string, big: string, sub: string) => `<td valign="top" style="width:50%;padding:6px"><div style="border:1px solid ${LINE};border-radius:10px;padding:14px">
-    <div style="color:${MUTE};font-size:13px">${label}</div><div style="font-size:24px;font-weight:700;color:${INK};margin:4px 0">${big}</div><div style="font-size:13px;color:${MUTE}">${sub}</div></div></td>`;
+    <div style="color:${MUTE};font-size:13px">${label}</div><div class="hs" style="font-family:${SERIF};font-size:25px;font-weight:600;color:${INK};margin:4px 0">${big}</div><div style="font-size:13px;color:${MUTE}">${sub}</div></div></td>`;
   const e4 = extra(T4), r4 = roi(T4), live = r.sending?.mode === 'live';
   const lift = (a: number | null, b: number | null) => a == null || b == null ? '' : ` <span style="color:${col(a - b)}">(${a - b >= 0 ? '+' : '−'}${Math.abs((a - b) * 100).toFixed(1)} pts)</span>`;
   const tiles = [
@@ -163,10 +187,9 @@ function buildMarketing(r: R) {
   const D = (r.discounts as R[]) || [];
   const empty = (n: number, t: string) => `<tr><td colspan="${n}" style="padding:8px;color:${MUTE}">${t}</td></tr>`;
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f4f6f8"><div style="max-width:760px;margin:0 auto;background:#fff;padding:24px 20px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${INK}">
-  <table style="width:100%"><tr><td><div style="letter-spacing:1.5px;font-size:12px;color:${MUTE}">${esc(String(r.org || '').toUpperCase())}</div><div style="font-size:22px;font-weight:700">Marketing results</div></td>
-  <td style="text-align:right;font-size:13px;color:${MUTE}">Week ending<br><b style="color:${INK}">Sunday ${dLong(r.week_end)}</b></td></tr></table>
-  ${live ? '' : `<div style="background:#fff7e6;border:1px solid #f3d19c;border-radius:10px;padding:10px 14px;margin-top:14px;font-size:13px">Sending is <b>${esc(r.sending?.mode || 'off')}</b>, so no offers are going to customers yet. Figures below are only what has already gone out.</div>`}
+  const html = frame({ org: r.org || 'Master Dry Cleaners', eyebrow: 'Marketing', title: 'Marketing results', width: 760,
+    right: `Week ending<br><b style="color:#ffffff">Sunday ${dLong(r.week_end)}</b>`, button: ['Open Marketing in Hangr Ops', `${APP}#/marketing/results`], body: `
+  ${live ? '' : `<div style="background:#FBF3E4;border:1px solid #E8D3AE;border-radius:10px;padding:10px 14px;margin-top:14px;font-size:13px">Sending is <b>${esc(r.sending?.mode || 'off')}</b>, so no offers are going to customers yet. Figures below are only what has already gone out.</div>`}
   <table style="width:100%;margin:10px -6px 0" cellpadding="0" cellspacing="0"><tr>${tiles[0]}${tiles[1]}</tr><tr>${tiles[2]}${tiles[3]}</tr></table>
   ${h2('Key points')}
   <table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:14px">${points.map(([k, v]) => `<tr><td valign="top" style="padding:9px 10px 9px 0;border-bottom:1px solid ${LINE};font-weight:600;width:150px">${k}</td><td style="padding:9px 0;border-bottom:1px solid ${LINE};color:#33404f">${v}</td></tr>`).join('')}</table>
@@ -185,8 +208,7 @@ function buildMarketing(r: R) {
   ${table(th('POS discount', false) + th('Orders') + th('Customers') + th('$ off') + th('Order value') + th('Texted first'),
     D.map(x => `<tr>${cell(esc(x.name) + `<div style="color:${MUTE};font-size:11px">${esc(x.purpose)}</div>`)}${num(String(x.orders))}${num(String(x.customers))}${num(money(x.discount))}${num(money(x.sales, 0))}${num(x.customers ? `${x.texted} (${Math.round(x.texted / x.customers * 100)}%)` : '–')}</tr>`).join('') || empty(6, 'No offer or loyalty discounts loaded for these weeks yet.'))}
   <p style="color:${MUTE};font-size:12px;margin-top:26px;line-height:1.5"><b>How it’s worked out.</b> Each text is credited with the customer’s orders inside its window (14 days for offers, 21 for win-backs, 28 for welcomes, 7 for collection reminders) or until their next text, so no sale counts twice. ${r.sending?.control_pct ?? 10}% of customers are held back from each message and get nothing; they show what would have happened anyway. “Extra sales” is sales per text minus sales per held-back customer, times texts sent, shown once 20+ are held back. “Redeemed” means a discount marked Marketing in Admin › Discounts was used on one of those orders. Sales include GST and are before the cost of the work.</p>
-  <p style="font-size:13px"><a href="${APP}#/marketing/results" style="color:${BLUE}">Open Marketing in Hangr Ops</a></p>
-  </div></body></html>`;
+` });
   const subject = `Marketing results, w/e ${dShort(r.week_end)}: ${T4.sent ?? 0} texts, ${money(T4.sales ?? 0, 0)} followed${e4 != null ? `, ${money(e4, 0)} extra` : ''} (last 4 weeks)`;
   return { html, subject };
 }
@@ -207,7 +229,8 @@ async function makeReport(client: R, svc: R, q: { kind?: string; store_id?: stri
   }
   const { data: r, error } = await client.rpc('store_week_report', { p_store: q.store_id, p_week: q.week || null }); if (error) throw error;
   const { data: st } = await svc.from('stores').select('code,org_id').eq('id', q.store_id).single();
-  return { ...build({ ...r, store_code: st?.code }, { labour: q.labour ?? true }), week_end: r.week_end, org_id: st?.org_id, store_id: q.store_id };
+  const { data: og } = st ? await svc.from('orgs').select('name').eq('id', st.org_id).maybeSingle() : { data: null };
+  return { ...build({ ...r, store_code: st?.code, org: r.org || og?.name }, { labour: q.labour ?? true }), week_end: r.week_end, org_id: st?.org_id, store_id: q.store_id };
 }
 
 Deno.serve(async req => {
@@ -243,7 +266,7 @@ Deno.serve(async req => {
       // Tuesday from noon: one note to David if any switched-on report is still waiting on uploads
       const { data: w } = await svc.rpc('reports_waiting');
       if (w?.length && s.resend_key) {
-        const body = `<p>These Monday store reports for the week ending ${dLong(w[0].week_end)} haven't gone out, because the week's uploads aren't in yet:</p><ul>${w.map((x: R) => `<li>${esc(x.store)}: ${esc(x.missing)}</li>`).join('')}</ul><p>They'll send by themselves as soon as Huward's two files are loaded (until Wednesday). <a href="${APP}#/upload">Upload screen</a></p>`;
+        const body = frame({ org: 'Master Dry Cleaners', eyebrow: 'Monday store reports', title: 'Waiting on uploads', button: ['Open the upload screen', `${APP}#/upload`], body: `<p style="margin:16px 0 8px">These Monday store reports for the week ending ${dLong(w[0].week_end)} haven't gone out, because the week's uploads aren't in yet:</p><ul>${w.map((x: R) => `<li>${esc(x.store)}: ${esc(x.missing)}</li>`).join('')}</ul><p>They'll send by themselves as soon as Huward's two files are loaded (until Wednesday).</p>` });
         const { error: le } = await svc.from('report_runs').insert({ org_id: w[0].org_id, store_id: w[0].store_id, week_end: w[0].week_end, kind: 'waiting', status: 'sent', sent_to: s.alert_to });
         if (!le) await send(s.resend_key, s, s.alert_to, `Store reports waiting on uploads, w/e ${dShort(w[0].week_end)}`, body);
       }
