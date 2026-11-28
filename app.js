@@ -8,7 +8,7 @@ const S = { user: null, platform: false, mems: [], orgs: [], org: null, stores: 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (v, dp = 0) => v == null || isNaN(v) ? '–' : '$' + Number(v).toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const money = (v, dp = 0) => v == null || isNaN(v) ? '–' : (v < 0 ? '−$' : '$') + Math.abs(Number(v)).toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const num = v => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('en-AU', { maximumFractionDigits: 0 });
 const pct = (a, b) => (b ? (a / b - 1) : null);
 const pctTxt = p => p == null || !isFinite(p) ? '<span class="mu">–</span>' : `<span class="${p >= 0 ? 'up' : 'dn'}">${p >= 0 ? '+' : ''}${(p * 100).toFixed(1)}%</span>`;
@@ -334,6 +334,32 @@ async function aovCard(siSeries, wk, storeIds) {
   </div>`;
 }
 
+/* ---------- table tidy: words line up left, numbers right ----------
+   Runs after every render. A column is text when most of its filled cells aren't figures or hold a
+   text box / dropdown; its heading and cells then align left. Cells with their own alignment are left alone. */
+const FIGURE = /^[−\-+–$\d.,%()\s:/kx×#▲▼]*(hrs?|hours|pts|wks?|est|h\/wk|\/hr)?$/i;
+function tidyTables(root) {
+  root.querySelectorAll('table:not([data-tidy])').forEach(t => {
+    t.dataset.tidy = 1;
+    const rows = [...t.rows]; if (!rows.length) return;
+    const ncol = Math.max(...rows.map(r => r.cells.length));
+    for (let i = 1; i < ncol; i++) {
+      let txt = 0, fig = 0; const cells = [];
+      rows.forEach(r => {
+        if (r.cells.length !== ncol) return;
+        const c = r.cells[i]; cells.push(c);
+        if (c.tagName === 'TH') return;
+        if (c.querySelector('select,textarea,input:not([type=checkbox]):not([type=number]):not([type=time])')) { txt++; return; }
+        const s = c.innerText.trim(); if (!s || s === '–') return;
+        if (FIGURE.test(s)) fig++; else txt++;
+      });
+      if (txt > fig) cells.forEach(c => { if (!c.style.textAlign) c.style.textAlign = 'left'; });
+    }
+  });
+}
+let tidyQ = 0;
+new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => tidyTables(app)); }).observe(app, { childList: true, subtree: true });
+
 /* ---------- routing ---------- */
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -501,7 +527,7 @@ function custTable(title, rows, cols, heads) {
 /* ---------- customers ---------- */
 async function customersView(q) {
   const ids = myStores().map(s => s.id);
-  app.innerHTML = `${pageHead('', 'Customers')}<div class="card"><h2>Find a customer</h2>
+  app.innerHTML = `${pageHead(esc(S.org.name), 'Customers')}<div class="card"><h2>Find a customer</h2>
     <form id="cs" class="row"><input id="cq" placeholder="Name, mobile or email" value="${esc(q)}" style="flex:1;min-width:220px">
     <select id="cst"><option value="">All my stores</option>${myStores().map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
     <select id="ctier"><option value="">Any tier</option>${['VIP', 'Regular', 'Casual', 'Lapsed'].map(t => `<option>${t}</option>`).join('')}</select>
@@ -587,7 +613,7 @@ async function uploadView() {
   const { data: ups } = await sb.from('uploads').select('*').eq('org_id', S.org.id).order('created_at', { ascending: false }).limit(25);
   const { data: aliases } = await sb.from('store_aliases').select('*').eq('org_id', S.org.id);
   S.aliases = aliases || [];
-  app.innerHTML = `${pageHead('', 'Upload')}
+  app.innerHTML = `${pageHead('My Clean POS', 'Upload')}
   <div class="card"><h2>My Clean POS exports</h2>
     <p>Drop in any number of <b>Sales Incoming</b> or <b>Customer Orders</b> Excel files. Each file is checked, then loaded. Loading the same file twice is safe: it replaces what was there, it never adds twice.</p>
     <div class="drop" id="drop">Drop .xlsx files here, or <label style="display:inline;color:var(--blue);cursor:pointer"><input type="file" id="fi" accept=".xlsx,.xls" multiple hidden>choose files</label></div>
@@ -1060,7 +1086,7 @@ async function reportsCard(el) {
       <td><b>${esc(name(r.store_id))}</b></td>
       <td><input data-f="to" value="${esc((r.recipients || []).join(', '))}" style="width:280px"></td>
       <td><select data-f="dow">${REPORT_DOW.map((d, i) => `<option value="${i}" ${i === r.send_dow ? 'selected' : ''}>${d}</option>`).join('')}</select></td>
-      <td><input data-f="at" type="time" value="${String(r.send_after).slice(0, 5)}" style="width:100px"></td>
+      <td><input data-f="at" type="time" value="${String(r.send_after).slice(0, 5)}" style="width:118px"></td>
       <td>${r.kind === 'marketing' ? '<span class="mu">–</span>' : `<input data-f="lab" type="checkbox" ${r.include_labour ? 'checked' : ''}>`}</td>
       <td><input data-f="on" type="checkbox" ${r.enabled ? 'checked' : ''}></td>
       <td class="mu">${l ? `${l.kind === 'test' ? 'test · ' : ''}${l.status === 'sent' ? '' : '<span class="dn">failed</span> · '}${new Date(l.created_at).toLocaleString('en-AU', { dateStyle: 'short', timeStyle: 'short' })}${l.error ? ` <span class="dn">${esc(l.error)}</span>` : ''}` : '–'}</td>

@@ -4,13 +4,13 @@
    Owner, note and watch are edited here (accounts table). */
 
 const ACC_STATUS = {
-  stopped: ['Gone quiet', 'var(--bad)', 'no invoice for 5+ weeks (9+ for monthly billers) after regular work'],
-  down: ['Down', 'var(--bad)', 'more than 25% below its own run-rate'],
-  lost: ['Lost', 'var(--bad)', 'billed $2,000+ in the last year, nothing in the last 16 weeks (32 for monthly billers)'],
-  new: ['New', 'var(--blue)', 'first invoice in the last 16 weeks'],
-  up: ['Up', 'var(--good)', 'more than 25% above its run-rate'],
-  steady: ['Steady', 'var(--mute)', ''],
-  dormant: ['Dormant', 'var(--mute)', 'nothing in either window'],
+  stopped: ['Gone quiet', 'bad', 'no invoice for 5+ weeks (9+ for monthly billers) after regular work'],
+  down: ['Down', 'bad', 'more than 25% below its own run-rate'],
+  lost: ['Lost', 'bad', 'billed $2,000+ in the last year, nothing in the last 16 weeks (32 for monthly billers)'],
+  new: ['New', 'brass', 'first invoice in the last 16 weeks'],
+  up: ['Up', 'ok', 'more than 25% above its run-rate'],
+  steady: ['Steady', '', ''],
+  dormant: ['Dormant', '', 'nothing in either window'],
 };
 const ACC_ORDER = ['stopped', 'down', 'lost', 'new', 'up', 'steady', 'dormant'];
 const per4 = (v, win) => win ? v * 4 / win : v;
@@ -51,7 +51,7 @@ async function accountsView(filter = 'commercial') {
       <tr><th>Account</th><th>Status</th><th>Last 26 weeks</th><th>Recent, a month</th><th>Usual, a month</th><th>Change</th><th>12 wks vs LY</th><th>52 weeks</th><th>Last invoice</th><th>Owner</th><th>Watch</th><th style="text-align:left">Note</th></tr>
       ${rows.map(r => { const s = ACC_STATUS[r.status] || [r.status, '', '']; return `<tr>
         <td style="white-space:normal;min-width:180px">${esc(r.name)}<div class="note">${esc(r.segment || '')}${st.stream === 'all' ? ' · ' + esc(r.stream) : ''}${r.win === 8 ? ' · billed monthly or irregularly' : ''}</div></td>
-        <td><span class="chip" style="color:${s[1]}" title="${esc(s[2])}">${s[0]}</span></td>
+        <td><span class="chip ${s[1]}" title="${esc(s[2])}">${s[0]}</span></td>
         <td>${spark(r.spark, lastw)}</td><td>${money(r.r4)}</td><td>${r.n4 ? money(r.n4) : '–'}</td>
         <td>${r.n4 ? pctTxt(r.r4 / r.n4 - 1) : '–'}</td><td>${r.ly12 ? pctTxt(r.r12 / r.ly12 - 1) : '<span class="mu">–</span>'}</td>
         <td>${money(r.r52)}</td><td>${r.last_week ? fmtD(r.last_week) : '–'}</td>
