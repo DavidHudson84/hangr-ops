@@ -350,7 +350,7 @@ function tidyTables(root) {
         const c = r.cells[i]; cells.push(c);
         if (c.tagName === 'TH') return;
         if (c.querySelector('select,textarea,input:not([type=checkbox]):not([type=number]):not([type=time])')) { txt++; return; }
-        const s = c.innerText.trim(); if (!s || s === '–') return;
+        const s = c.innerText.replace(/\([^)]*\)/g, '').trim(); if (!s || s === '–') return;
         if (FIGURE.test(s)) fig++; else txt++;
       });
       if (txt > fig) cells.forEach(c => { if (!c.style.textAlign) c.style.textAlign = 'left'; });

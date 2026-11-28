@@ -9,6 +9,12 @@ const segs = t => { const n = [...t].length; if (!GSM.test(t)) return n <= 70 ? 
 let FOOT = ' David from Master Dry Cleaners here. Reply STOP to opt out.';  // intro + opt-out, reset from Sending settings below
 const statusChip = s => `<span class="chip ${s === 'approved' || s === 'queued' || s === 'confirmed' ? 'ok' : s === 'cancelled' ? 'bad' : ''}">${esc(s)}</span>`;
 
+// a flow run's result in words, not raw data
+const runTxt = r => { if (!r) return 'ran'; if (r.skipped) return 'skipped: ' + r.skipped;
+  if (r.programs) { const p = Object.entries(r.programs); return p.length ? 'yearly reminders: ' + p.map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ') : 'yearly reminders: nothing due'; }
+  const rest = Object.entries(r).filter(([k]) => !['as_of', 'dry_run'].includes(k)).map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+  return `${r.dry_run ? 'trial run' : 'checked'}${r.as_of ? ' against orders to ' + fmtD(r.as_of) : ''}${rest.length ? ': ' + rest.join(', ') : ', nothing to send'}`; };
+
 async function marketingView(tab = 'offers') {
   const { data: set } = await sb.from('sms_settings').select('*').eq('org_id', S.org.id).maybeSingle();
   S.sms = set; if (set) FOOT = ' ' + (set.header || '') + ' ' + (set.footer || '');
@@ -110,7 +116,7 @@ async function mkFlows(el) {
     ${(flows || []).map(f => `<tr><td><b>${names[f.name] || f.name}</b></td><td style="white-space:normal;text-align:left;max-width:420px">${esc(f.notes || '')}</td><td>${esc(f.template_key)}</td>
       <td><input type="checkbox" data-flow="${f.id}" ${f.status === 'approved' ? 'checked' : ''}></td></tr>`).join('')}</table></div>
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="fPrev">How many would go today?</button><button class="btn ghost" id="fRun">Run now</button><span id="fMsg" class="note"></span></div>
-    <h2 style="margin-top:14px">Last runs</h2>${(runs || []).map(r => `<div class="note">${new Date(r.ran_at).toLocaleString('en-AU')}: ${esc(JSON.stringify(r.result))}</div>`).join('') || '<p class="note">Not run yet.</p>'}</div>`;
+    <h2 style="margin-top:14px">Last runs</h2>${(runs || []).map(r => `<div class="note">${new Date(r.ran_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(runTxt(r.result))}</div>`).join('') || '<p class="note">Not run yet.</p>'}</div>`;
   el.querySelectorAll('[data-flow]').forEach(c => c.onchange = async () => {
     const { error } = await sb.from('campaigns').update({ status: c.checked ? 'approved' : 'draft', approved_by: c.checked ? S.user.id : null, approved_at: c.checked ? new Date().toISOString() : null }).eq('id', c.dataset.flow);
     if (error) alert(error.message);
