@@ -101,6 +101,22 @@ details summary{cursor:pointer}
 svg text{font-size:11px;fill:var(--mute)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sp{flex:1}
+.orgc-top{display:flex;flex-direction:column;align-items:center;gap:6px}.orgc-top .ob{width:280px}
+.lh.c{text-align:center}.lh.c b{display:none}
+.orgc-bar{height:18px;margin:4px 8% 0;border:1.5px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;position:relative}
+.orgc-bar::before{content:"";position:absolute;left:50%;top:-14px;height:14px;border-left:1.5px solid var(--line)}
+.orgc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:12px;overflow-x:auto;padding-bottom:6px}
+.lane{background:#FBF9F4;border:1px solid var(--line2);border-radius:12px;padding:10px;border-top:3px solid var(--slate,#4B4E58)}
+.lane.a-plant{border-top-color:var(--ink)}.lane.a-service{border-top-color:var(--brass)}.lane.a-office{border-top-color:#B9AE98}.lane.a-dr_drapes{border-top-color:#8E6B38}
+.lh{margin:0 0 8px}.lh b{display:block;font-family:var(--serif);font-size:14.5px}.lh span{font-size:11.5px;color:var(--mute)}
+.ob{background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 9px;margin-bottom:6px;position:relative;box-shadow:0 1px 1px rgba(22,32,46,.03)}
+.ob.vac{border-color:#E2A99C;background:#FDF5F3}.ob.over{box-shadow:inset 3px 0 0 #D9A441}
+.ob .ot{display:block;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;line-height:1.25}.ob .ot:hover{color:var(--accent)}
+.ob .ow{font-size:12px;color:var(--mute);margin-top:2px}
+.ob .om{display:flex;gap:8px;font-size:11px;color:var(--mute);margin-top:3px;font-variant-numeric:tabular-nums}.ob .om .warnx{color:var(--warn);font-weight:600}
+.od{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brass);margin-left:6px;vertical-align:2px}
+.legend{display:inline-block;width:14px;height:10px;border-radius:3px;border:1px solid var(--line);vertical-align:-1px;margin-left:8px}.legend.vac{background:#FDF5F3;border-color:#E2A99C}.legend.over{box-shadow:inset 3px 0 0 #D9A441}
+@media print{.orgc{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;flex:none}
 .seg button{border:0;background:none;padding:5px 11px;font:inherit;font-size:12.5px;color:var(--mute);cursor:pointer;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}.seg button:hover{color:var(--ink);background:var(--accent-soft)}
@@ -139,11 +155,11 @@ th[data-dir="desc"]::after{content:" ▼";color:var(--brass);font-size:9px}th[da
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="marketing.js?v=20261129n"></script>
-<script src="labour.js?v=20261129n"></script>
-<script src="roles.js?v=20261129n"></script>
-<script src="accounts.js?v=20261129n"></script>
-<script src="growth.js?v=20261129n"></script>
-<script src="app.js?v=20261129n"></script>
+<script src="marketing.js?v=20261129o"></script>
+<script src="labour.js?v=20261129o"></script>
+<script src="roles.js?v=20261129o"></script>
+<script src="accounts.js?v=20261129o"></script>
+<script src="growth.js?v=20261129o"></script>
+<script src="app.js?v=20261129o"></script>
 </body>
 </html>

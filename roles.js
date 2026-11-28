@@ -76,6 +76,37 @@ async function posMetrics() {
   return S.cache.posm = M;
 }
 
+
+/* ---------- org chart picture: the top role, then one lane per direct report (single roles grouped by area) ---------- */
+function orgChart(O, kids, roots) {
+  const top = roots.length === 1 ? roots[0] : null;
+  const fteP = p => p.hours_pw / FULL_WEEK;
+  const who = p => { const n = p.holders.map(h => esc(h.name.split(' ')[0] + (h.name.split(' ')[1] ? ' ' + h.name.split(' ')[1][0] : ''))); return n.length > 4 ? n.slice(0, 4).join(', ') + ` +${n.length - 4}` : n.join(', '); };
+  const box = (p, lvl = 0) => {
+    const cls = !p.holders.length ? 'vac' : hoursFlag(p) ? 'over' : '';
+    return `<div class="ob ${cls} a-${p.area}" style="margin-left:${lvl * 14}px">
+      <a href="#/labour/role/${p.id}" class="ot">${esc(p.title)}${p.status !== 'approved' ? '<i class="od" title="draft"></i>' : ''}</a>
+      <div class="ow">${p.holders.length ? who(p) : '<b class="dn">vacant</b>'}</div>
+      <div class="om"><span title="FTE the job needs">${(+p.fte).toFixed(1)} FTE</span><span title="FTE actually paid" class="${hoursFlag(p) ? 'warnx' : ''}">${p.holders.length ? fteP(p).toFixed(1) + ' paid' : ''}</span><span>${p.cost_pw ? money(p.cost_pw) + '/wk' : ''}</span></div>
+    </div>`;
+  };
+  const tree = (p, lvl) => box(p, lvl) + kids(p.id).map(k => tree(k, lvl + 1)).join('');
+  const sumTree = p => { const all = [p]; const walk = x => kids(x.id).forEach(k => { all.push(k); walk(k); }); walk(p); return all; };
+  const laneHead = (title, ps) => { const c = ps.reduce((a, x) => a + x.cost_pw, 0), f = ps.reduce((a, x) => a + +x.fte, 0), n = new Set(ps.flatMap(x => x.holders.map(h => h.eh_employee_id ?? h.id))).size;
+    return `<div class="lh"><b>${esc(title)}</b><span>${n} people · ${f.toFixed(1)} FTE · ${money(c)}/wk</span></div>`; };
+  if (!top) return `<div class="orgc">${roots.map(r => `<div class="lane">${laneHead(r.title, sumTree(r))}${tree(r, 0)}</div>`).join('')}</div>`;
+  const direct = kids(top.id);
+  const lanes = [];
+  for (const d of direct.filter(x => kids(x.id).length)) lanes.push({ title: d.title, area: d.area, body: tree(d, 0), ps: sumTree(d) });
+  const leaves = direct.filter(x => !kids(x.id).length);
+  for (const [a, name] of AREAS) { const ps = leaves.filter(x => x.area === a); if (ps.length) lanes.push({ title: name, area: a, body: ps.map(x => box(x, 0)).join(''), ps }); }
+  const allPs = O.pos;
+  return `<div class="orgc-top">${box(top)}<div class="lh c">${laneHead('Whole business', allPs).replace('<div class="lh">', '').replace(/<\/div>$/, '')}</div></div>
+    <div class="orgc-bar"></div>
+    <div class="orgc">${lanes.map(l => `<div class="lane a-${l.area}">${laneHead(l.title, l.ps)}${l.body}</div>`).join('')}</div>
+    <p class="note" style="margin-top:10px">Each box is a position: who holds it, the FTE the job needs, the FTE actually paid (last 9 weeks of pay runs, leave included) and its weekly cost. <span class="legend vac"></span> vacant <span class="legend over"></span> paid more than 15% over the FTE set <i class="od"></i> draft, not yet approved. Click a box for its role card.</p>`;
+}
+
 const hoursFlag = x => x.holders.length && x.hours_pw > x.fte * FULL_WEEK * 1.15;
 const statusChip2 = s => s === 'approved' ? '<span class="chip ok">approved</span>' : '<span class="chip">draft</span>';
 
@@ -110,6 +141,7 @@ async function lbOrg(el) {
     <div class="tile"><div class="l">Vacant / over FTE</div><div class="v">${vacant.length} / ${heavy.length}</div><div class="d mu">paid hours more than 15% over the FTE set</div></div>
   </div>
   <div class="row" style="margin:12px 0"><span class="note">Seeded from the position descriptions in OneDrive and the Employment Hero staff list. Everything is a draft until approved on its card. FTE was seeded from paid hours, so set it to what the job needs and the over-FTE flags will show where the structure carries more hours than the work.</span><span class="sp" style="flex:1"></span><button class="btn ghost" id="addPos">Add position</button></div>
+  <div class="card"><h2>Structure <small>who reports to whom · click a box for its role card</small></h2>${orgChart(O, kids, roots)}</div>
   ${unplaced.length ? `<div class="card"><h2>Paid but not in a position <small>last 9 weeks of pay runs</small></h2><div class="scroll"><table>
     <tr><th>Person</th><th>Paid h/wk</th><th>Cost/wk</th><th>Put in</th></tr>
     ${unplaced.map(s => `<tr><td>${esc(s.name)}</td><td>${num(O.cost[s.eh_employee_id]?.hours_pw)}</td><td>${money(O.cost[s.eh_employee_id]?.cost_pw)}</td>
@@ -121,8 +153,7 @@ async function lbOrg(el) {
     <tr class="tot"><td>Total</td><td>${O.pos.length}</td><td>${placed.size}</td><td>${byArea.reduce((a, r) => a + r.fte, 0).toFixed(1)}</td><td>${num(byArea.reduce((a, r) => a + r.h, 0))}</td><td>${(byArea.reduce((a, r) => a + r.h, 0) / FULL_WEEK).toFixed(1)}</td><td>${money(totCost)}</td></tr>
   </table></div><p class="note">David and Annalise aren't paid through Employment Hero, so management shows no cost. People not on the payroll (e.g. Huward) carry the weekly cost entered on their card. Paid hours include leave. FTE paid = paid hours ÷ ${FULL_WEEK}. Cost is wages + super; WorkCover isn't in it. Someone in two positions is split by the share on each card.</p></div>
   ${reportingCard(O)}
-  ${planCard(O, el.__sales)}
-  <div class="card"><h2>Structure <small>click a position for its role card</small></h2>${roots.map(r => node(r, 0)).join('')}</div>`;
+  ${planCard(O, el.__sales)}`;
   wirePlan(el, O);
   $('#addPos').onclick = async () => {
     const { data, error } = await sb.from('positions').insert({ org_id: S.org.id, code: 'new_' + Date.now().toString(36), title: 'New position', area: 'plant', reports_to: O.pos.find(p => p.code === 'gm')?.id || null }).select('id').single();
