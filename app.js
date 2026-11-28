@@ -270,7 +270,7 @@ function barChart(series, key, avgKey, h = 160, note) {
   });
   const ticks = [0, .5, 1].map(f => `<text x="0" y="${h - 18 - f * (h - 24) + 4}">${max < 1000 ? money(max * f) : money(max * f / 1000) + 'k'}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${h}" width="100%" role="img">${ticks}${bars}${line ? `<path d="${line}" fill="none" stroke="var(--brass)" stroke-width="2.4"/>` : ''}</svg>
-    ${avgKey ? `<p class="note">${note || 'Bars are weekly sales; the gold line is the 12-week rolling average.'}</p>` : ''}`;
+    ${avgKey ? `<p class="note">${note || 'Bars are weekly sales; the brass line is the 12-week rolling average.'}</p>` : ''}`;
 }
 function withRolling(series, key) {
   return series.map((s, i) => { const p = series.slice(Math.max(0, i - 11), i + 1); return { ...s, avg: p.length >= 4 ? p.reduce((a, x) => a + x[key], 0) / p.length : null }; });
@@ -321,7 +321,7 @@ async function aovCard(siSeries, wk, storeIds) {
       ${tile('vs 12-week average', money(A.avg12, 2), pctTxt(pct(A.cur, A.avg12)))}
       ${tile('vs same week last year', money(A.ly, 2), pctTxt(pct(A.cur, A.ly)))}
     </div>
-    <div style="margin-top:10px">${barChart(withRolling(aovSer, 'aov'), 'aov', 'avg', 130, 'Bars are $ per retail ticket each week; the gold line is the 12-week rolling average. Account customers are left out.')}</div>
+    <div style="margin-top:10px">${barChart(withRolling(aovSer, 'aov'), 'aov', 'avg', 130, 'Bars are $ per retail ticket each week; the brass line is the 12-week rolling average. Account customers are left out.')}</div>
     ${cur.length ? `<h2 style="margin-top:14px">Order sizes <small>retail orders, last 12 weeks of Customer Orders loaded vs the same 12 weeks a year earlier</small></h2>
     <div class="grid g2"><div class="scroll"><table>
       <tr><th>Order value</th><th>Orders</th><th>% of orders</th><th>Last year</th><th>% of sales</th></tr>
@@ -468,7 +468,7 @@ async function storeView(code, weekSel) {
   </div>
   <div class="card" style="margin-top:14px"><h2>Retail sales by week</h2>${barChart(withRolling(ser.slice(-52), 'retail'), 'retail', 'avg')}</div>
   ${await aovCard(ser, wk, [store.id])}
-  <div class="grid g2">
+  <div class="grid split">
     <div class="card"><h2>Services <small>week ending ${fmtD(wk)} vs its prior 12-week average</small></h2><div class="scroll"><table>
       <tr><th>Service</th><th>Sales</th><th>12-wk avg</th><th>vs avg</th><th>Orders</th><th>$/order (this service)</th><th>12-wk</th><th>Pieces</th><th>$/piece</th></tr>
       ${svList.map(x => { const avg = x.prior / priorWeeks; return `<tr><td>${esc(x.service)} ${x.channel !== 'retail' ? `<span class="chip">${x.channel}</span>` : ''}</td><td>${money(x.cur)}</td><td>${money(avg)}</td><td>${pctTxt(pct(x.cur, avg))}</td><td>${num(x.orders)}</td><td>${x.orders ? money(x.cur / x.orders, 2) : '–'}</td><td class="mu">${x.pOrders ? money(x.prior / x.pOrders, 2) : '–'}</td><td>${num(x.pieces)}</td><td>${x.pieces ? money(x.cur / x.pieces, 2) : '–'}</td></tr>`; }).join('')}
