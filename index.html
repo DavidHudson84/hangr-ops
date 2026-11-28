@@ -117,7 +117,11 @@ svg text{font-size:11px;fill:var(--mute)}
 .oa{font-style:normal;color:var(--good);margin-left:5px;font-size:12px}
 .legend{display:inline-block;width:14px;height:10px;border-radius:3px;border:1px solid var(--line);vertical-align:-1px;margin-left:8px}.legend.vac{background:#FDF5F3;border-color:#E2A99C}.legend.over{box-shadow:inset 3px 0 0 #D9A441}
 @media print{.orgc{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;flex:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow-x:auto;background:#fff;max-width:100%;scrollbar-width:none}
+.seg button{white-space:nowrap;flex:none}
+/* grid and flex children may shrink below their content, so wide tables scroll inside their card instead of widening the page */
+.grid>*,.tiles>*,.card,.demo>*{min-width:0}
+main{min-width:0;overflow-x:clip}
 .seg button{border:0;background:none;padding:5px 11px;font:inherit;font-size:12.5px;color:var(--mute);cursor:pointer;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}.seg button:hover{color:var(--ink);background:var(--accent-soft)}
 .seg button.on{background:var(--ink);color:#fff}
@@ -138,7 +142,7 @@ th[data-dir="desc"]::after{content:" ▼";color:var(--brass);font-size:9px}th[da
   main{margin-left:0;padding:16px 14px 30px}
   h1.pt{font-size:22px}
 }
-@media (max-width:600px){.tile .v{font-size:20px}th,td{padding:5px 6px}.card{padding:13px 13px}}
+@media (max-width:600px){.seg button{padding:5px 8px;font-size:12px}.tile .v{font-size:20px}th,td{padding:5px 6px}.card{padding:13px 13px}}
 </style>
 </head>
 <body>
@@ -155,11 +159,11 @@ th[data-dir="desc"]::after{content:" ▼";color:var(--brass);font-size:9px}th[da
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="marketing.js?v=20261129p"></script>
-<script src="labour.js?v=20261129p"></script>
-<script src="roles.js?v=20261129p"></script>
-<script src="accounts.js?v=20261129p"></script>
-<script src="growth.js?v=20261129p"></script>
-<script src="app.js?v=20261129p"></script>
+<script src="marketing.js?v=20261129q"></script>
+<script src="labour.js?v=20261129q"></script>
+<script src="roles.js?v=20261129q"></script>
+<script src="accounts.js?v=20261129q"></script>
+<script src="growth.js?v=20261129q"></script>
+<script src="app.js?v=20261129q"></script>
 </body>
 </html>
