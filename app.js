@@ -97,10 +97,10 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'group', label: 'Group', href: '#/group', match: ['#/group'] });
   const st = myStores().filter(s => s.active);
   if (st.length === 1 && !isAdmin()) m.push({ key: 'store', label: st[0].name, href: `#/store/${st[0].code}`, match: ['#/store'] });
-  else if (st.length) m.push({ key: 'store', label: 'Stores', href: `#/store/${st[0].code}`, match: ['#/store'], kids: [{ items: st.map(s => [`#/store/${s.code}`, s.name]) }] });
+  else if (st.length) m.push({ key: 'store', label: 'Stores', href: `#/store/${st[0].code}`, match: ['#/store', '#/list'], kids: [{ items: st.map(s => [`#/store/${s.code}`, s.name]) }] });
   if (isAdmin() || st.length) m.push({ key: 'customers', label: 'Customers', href: '#/customers', match: ['#/customers', '#/customer'] });
   if (isAdmin()) m.push({ key: 'accounts', label: 'Accounts', href: '#/accounts', match: ['#/accounts'] });
-  if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
+  if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (isAdmin()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
@@ -418,7 +418,7 @@ function route(keep) {
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
   if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
   if (h[0] === 'accounts' && isAdmin()) return go(accountsView, h[1]);
-  if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2]);
+  if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2], h[3]);
   if (h[0] === 'customers') return go(customersView, h[1] ? decodeURIComponent(h[1]) : '');
   if (h[0] === 'customer' && h[1]) return go(customerView, h[1]);
   if (h[0] === 'list' && h[1] && h[2]) return go(custListView, h[1], h[2]);

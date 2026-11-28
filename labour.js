@@ -26,6 +26,7 @@ const wpct = (a, b) => b ? a / b : null;
 const GST = 1.1; // POS Sales Incoming is GST inclusive; every labour ratio uses ex-GST work value (Xero is already ex GST)
 const wTxt = (p, warn = .30, bad = .35) => p == null || !isFinite(p) ? '<span class="mu">–</span>' : `<span class="${p >= bad ? 'dn' : p >= warn ? '' : 'up'}" style="${p >= warn && p < bad ? 'color:var(--warn)' : ''}">${(p * 100).toFixed(1)}%</span>`;
 
+const wkLink = (w, scope) => `<a href="#/labour/week/${w}/${scope}" target="_blank" rel="noopener" title="Who worked, hours and cost">${fmtD(w)}</a>`;
 async function lbData() {
   if (S.cache.lb) return S.cache.lb;
   const [lw, sw, fin, xw] = await Promise.all([
@@ -39,13 +40,13 @@ async function lbData() {
 }
 const lastSunday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 7) % 7 || 7)); return iso(d); };
 
-async function labourView(tab = 'plant', arg) {
+async function labourView(tab = 'plant', arg, arg2) {
   app.innerHTML = `
-  <div class="row ph"><h1 class="pt"><small>Labour</small>${esc(tab === 'role' ? 'Role card' : (LB_TABS.find(t => t[0] === tab) || LB_TABS[0])[1])}</h1><span class="sp"></span>
+  <div class="row ph"><h1 class="pt"><small>Labour</small>${esc(tab === 'role' ? 'Role card' : tab === 'week' ? 'Week detail' : tab === 'store' ? 'Store week by week' : (LB_TABS.find(t => t[0] === tab) || LB_TABS[0])[1])}</h1><span class="sp"></span>
     <span class="note">Employment Hero, pulled daily at 6:15am. Cost = wages + super. WorkCover not included.</span></div>
   <div id="lb"><p class="note">Loading…</p></div>`;
-  const fn = { plant: lbPlant, stores: lbStores, repairs: lbRepairs, roster: lbRoster, drdrapes: lbDrd, sections: lbSections, org: lbOrg, role: lbRole }[tab] || lbPlant;
-  await fn($('#lb'), arg);
+  const fn = { plant: lbPlant, stores: lbStores, repairs: lbRepairs, roster: lbRoster, drdrapes: lbDrd, sections: lbSections, org: lbOrg, role: lbRole, week: lbWeek, store: lbStoreWeeks }[tab] || lbPlant;
+  await fn($('#lb'), arg, arg2);
 }
 
 function lbWeekPicker(weeksList, sel, href) {
@@ -84,7 +85,7 @@ async function lbPlant(el, wkSel) {
   const trend = weeksList.filter(w => salesWeeks.has(w)).slice(-16).map(w => ({ w, ...plantWeek(d, w) }));
   const lastSales = [...salesWeeks].sort().pop();
   el.innerHTML = `
-  <div class="row" style="margin-bottom:12px"><span class="note">${P.est ? 'This week uses estimated rates until the pay run lands.' : ''}</span><span class="sp"></span>${lbWeekPicker(weeksList, wk, '#/labour/plant/')}</div>
+  <div class="row" style="margin-bottom:12px"><span class="note">${P.est ? 'This week uses estimated rates until the pay run lands.' : ''}</span><span class="sp"></span><a class="btn ghost" href="#/labour/week/${wk}/plant" target="_blank" rel="noopener">Who worked this week</a>${lbWeekPicker(weeksList, wk, '#/labour/plant/')}</div>
   ${!P.hasSales ? `<div class="card alert"><b>No POS sales loaded for this week.</b> Labour is current, but Sales Incoming is only loaded to ${fmtD(lastSales)}, so pieces per hour and wage % show for weeks up to then. Once the VA uploads the missing weeks they fill in here.</div>` : ''}
   <div class="tiles">
     <div class="tile"><div class="l">Plant labour</div><div class="v">${money(P.totC)}</div><div class="d mu">${num(P.totH)} hours</div></div>
@@ -103,7 +104,7 @@ async function lbPlant(el, wkSel) {
   <p class="note">Pieces for wash & fold are counted the way the POS counts them (bags and kilos in some services), so compare that row with itself over time rather than with the others. Sales are ex GST. Wash & fold also counts the linen and uniform customers billed straight from Xero (Frog, Kempe, Little Ginger, Seaview, The Views, Westgate, Pacific Meats); Pacific is invoiced monthly, so its month is spread by day, and a month not yet invoiced uses the previous month's rate (marked est.) until the invoice lands. Restoration sales are what Xero billed that week (Steamatic, Coathanger, Linx, private), so the week can swing with invoicing.</p></div>
   <div class="card"><h2>Plant wage % by week</h2><div class="scroll"><table>
     <tr><th>Week ending</th><th>Labour</th><th>Hours</th><th>Work value</th><th>Wage %</th>${STREAMS.map(s => `<th>${esc(s[1].split(' (')[0].split(',')[0])}</th>`).join('')}</tr>
-    ${trend.slice().reverse().map(t => `<tr><td>${fmtD(t.w)}</td><td>${money(t.totC)}</td><td>${num(t.totH)}</td><td>${money(t.totS)}</td><td>${wTxt(wpct(t.totC, t.totS))}</td>${t.rows.map(r => `<td>${wTxt(wpct(r.c, r.sales))}</td>`).join('')}</tr>`).join('')}
+    ${trend.slice().reverse().map(t => `<tr><td>${wkLink(t.w, 'plant')}</td><td>${money(t.totC)}</td><td>${num(t.totH)}</td><td>${money(t.totS)}</td><td>${wTxt(wpct(t.totC, t.totS))}</td>${t.rows.map(r => `<td>${wTxt(wpct(r.c, r.sales))}</td>`).join('')}</tr>`).join('')}
   </table></div></div>`;
 }
 
@@ -134,9 +135,9 @@ async function lbStores(el, wkSel) {
       const rost = (roster || []).filter(x => locStore[x.eh_location_id] === s.id).reduce((a, x) => a + +x.hours, 0);
       const pw = salesWeeks.filter(w => w <= wk).slice(-12).map(w => row(s, w)).filter(x => x.sales);
       const avg = pw.length ? pw.reduce((a, x) => a + x.c, 0) / pw.reduce((a, x) => a + x.sales, 0) : null;
-      return `<tr><td>${esc(s.name)}${kids.length ? `<div class="note">incl. ${esc(kids.join(', '))} sales and driver</div>` : ''}</td><td>${num(r.h)}</td><td>${rost ? num(rost) : '–'}</td><td>${money(r.c)}</td><td class="mu">${r.sal ? money(r.sal) : '–'}</td><td>${r.sales ? money(r.sales) : '–'}</td><td>${r.sales ? wTxt(wpct(r.c, r.sales), .25, .32) : '–'}</td><td>${wTxt(avg, .25, .32)}</td><td>${r.sales && r.h ? (r.orders / r.h).toFixed(1) : '–'}</td></tr>`; }).join('')}
+      return `<tr><td><a href="#/labour/store/${s.code}">${esc(s.name)}</a> <a class="note" href="#/labour/week/${wk}/${s.code}" target="_blank" rel="noopener">who worked</a>${kids.length ? `<div class="note">incl. ${esc(kids.join(', '))} sales and driver</div>` : ''}</td><td>${num(r.h)}</td><td>${rost ? num(rost) : '–'}</td><td>${money(r.c)}</td><td class="mu">${r.sal ? money(r.sal) : '–'}</td><td>${r.sales ? money(r.sales) : '–'}</td><td>${r.sales ? wTxt(wpct(r.c, r.sales), .25, .32) : '–'}</td><td>${wTxt(avg, .25, .32)}</td><td>${r.sales && r.h ? (r.orders / r.h).toFixed(1) : '–'}</td></tr>`; }).join('')}
   </table></div>
-  <p class="note">Rostered hours come from the Employment Hero store rosters. Salaried staff (Rhonda at Albert Park) are spread evenly over weekdays, so compare stores with and without that column. Retail sales are blank for weeks after the last Sales Incoming upload (${fmtD(salesWeeks[salesWeeks.length - 1])}).</p></div>`;
+  <p class="note">Click a store for its weeks side by side; "who worked" opens the week's people, hours and cost in a new tab. Rostered hours come from the Employment Hero store rosters. Salaried staff (Rhonda at Albert Park) are spread evenly over weekdays, so compare stores with and without that column. Retail sales are blank for weeks after the last Sales Incoming upload (${fmtD(salesWeeks[salesWeeks.length - 1])}).</p></div>`;
 }
 
 /* ---------- repairs: the whole group's repair sales against the repairers' wages ---------- */
@@ -169,7 +170,7 @@ async function lbRepairs(el) {
   </div>
   <div class="card" style="margin-top:14px"><h2>Week by week</h2><div class="scroll"><table>
     <tr><th>Week ending</th><th>Repair sales ex GST</th><th>Pieces</th><th>Repair hours</th><th>Repair wages</th><th>Wage %</th><th>Sales / hour</th></tr>
-    ${rows.slice().reverse().map(r => `<tr><td>${fmtD(r.w)}</td><td>${r.has ? money(r.sales) : '<span class="mu">not loaded</span>'}</td><td>${r.has ? num(r.pcs) : ''}</td><td>${num(r.h)}</td><td>${money(r.c)}</td>
+    ${rows.slice().reverse().map(r => `<tr><td>${wkLink(r.w, 'repairs')}</td><td>${r.has ? money(r.sales) : '<span class="mu">not loaded</span>'}</td><td>${r.has ? num(r.pcs) : ''}</td><td>${num(r.h)}</td><td>${money(r.c)}</td>
       <td>${r.has ? wTxt(wpct(r.c, r.sales), .35, .45) : '–'}</td><td>${r.has && r.h ? money(r.sales / r.h) : '–'}</td></tr>`).join('')}
   </table></div></div>
   <div class="card"><h2>Where the repairs come from <small>12 weeks to ${fmtD(to)}, a week on average</small></h2><div class="scroll"><table>
@@ -202,7 +203,7 @@ async function lbDrd(el) {
   </div>
   <div class="card" style="margin-top:14px"><h2>Week by week <small>ex GST</small></h2><div class="scroll"><table>
     <tr><th>Week ending</th><th>Labour</th><th>Hours</th><th>Drapr finished</th><th>Jobs</th><th>Wage % (Drapr)</th><th>Xero billed</th><th>of which restoration</th><th>4-wk %</th><th>12-wk %</th></tr>
-    ${rows.slice().reverse().map(r => `<tr><td>${fmtD(r.w)}${r.l.e ? ' <span class="chip">est</span>' : ''}</td><td>${money(r.l.c)}</td><td>${num(r.l.h)}</td><td>${r.dr ? money(r.dr) : '–'}</td><td>${r.jobs || '–'}</td><td>${r.dr ? wTxt(wpct(r.l.c, r.dr), .35, .45) : '–'}</td>
+    ${rows.slice().reverse().map(r => `<tr><td>${wkLink(r.w, 'drdrapes')}${r.l.e ? ' <span class="chip">est</span>' : ''}</td><td>${money(r.l.c)}</td><td>${num(r.l.h)}</td><td>${r.dr ? money(r.dr) : '–'}</td><td>${r.jobs || '–'}</td><td>${r.dr ? wTxt(wpct(r.l.c, r.dr), .35, .45) : '–'}</td>
       <td>${money(r.x)}</td><td class="mu">${r.xr ? money(r.xr) : '–'}</td><td>${wTxt(r.r4, .35, .45)}</td><td>${wTxt(r.r12, .35, .45)}</td></tr>`).join('')}
   </table></div>
   <p class="note">Labour is the Dr Drapes cost centres in Employment Hero plus Nicole, Shirley and John (salaried, spread over weekdays). Drapr is the value of jobs that first reached Rehung, Complete or Invoiced that week, so it shows the work done; Xero is account 41450 Dr Drapes Revenue on approved invoices by invoice date, which swings with batch invoicing, so it drives the rolling figures. Restoration curtain work billed to Steamatic, Coathanger and Linx is in Xero 41450 when it was coded there. Drapr figures start the week ending 19 Jul 2026, when it came into full use. Not yet included: curtains cleaned in the MDC plant and any subcontract installers.</p></div>`
@@ -345,4 +346,105 @@ async function lbRoster(el, wkSel) {
     $('#tgMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : 'Saved.';
     if (!error) lbRoster(el, wk);
   };
+}
+
+/* ---------- week detail: who worked, where, hours by day and cost (opens in a new tab) ---------- */
+const PLANT_SECS = ['shirts', 'dc_production', 'pressing', 'wash_fold', 'restoration', 'plant_shared', 'admin'];
+function lbScope(scope) {
+  if (scope === 'plant') return { name: 'Plant', test: r => PLANT_SECS.includes(r.section) || (r.section === 'delivery' && !r.store_id), week: r => PLANT_SECS.includes(r.section) || (r.section === 'delivery' && !r.store_id) };
+  if (scope === 'repairs') return { name: 'Repairs (alterations)', test: r => r.section === 'alterations', week: r => r.section === 'alterations' };
+  if (scope === 'drdrapes') return { name: 'Dr Drapes', test: r => r.section === 'dr_drapes', week: r => r.section === 'dr_drapes' };
+  if (scope === 'all') return { name: 'Everyone', test: r => r.section !== 'exclude', week: r => r.section !== 'exclude' };
+  const s = S.stores.find(x => x.code === scope);
+  if (s) return { name: s.name, test: r => r.store_id === s.id && r.section !== 'alterations', week: r => r.store_id === s.id && r.section !== 'alterations' };
+  return null;
+}
+async function lbWeek(el, wkSel, scope = 'plant') {
+  const d = await lbData();
+  const weeksList = [...new Set(d.lw.map(r => r.week_end))].filter(w => w <= lastSunday()).sort();
+  const wk = wkSel || weeksList[weeksList.length - 1], from = addDays(wk, -6);
+  const sc = lbScope(scope); if (!sc) { el.innerHTML = '<div class="card">Unknown area.</div>'; return; }
+  const [sh, nc] = await Promise.all([
+    all(() => sb.from('v_labour_shift').select('eh_employee_id,employee,work_date,hours,cost,section,store_id,flag,estimated,eff_location').eq('org_id', S.org.id).gte('work_date', from).lte('work_date', wk)),
+    all(() => sb.from('v_labour_nonclock').select('eh_employee_id,employee,work_date,hours,cost,section,store_id,estimated').eq('org_id', S.org.id).gte('work_date', from).lte('work_date', wk))]);
+  const days = [...Array(7)].map((_, i) => addDays(from, i));
+  const DN = days.map(x => new Date(x + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short' }) + ' ' + new Date(x + 'T00:00:00').getDate());
+  const rows = [...sh.filter(r => !r.flag).map(r => ({ ...r, sal: false })), ...nc.map(r => ({ ...r, sal: true }))].filter(sc.test);
+  const flagged = sh.filter(r => r.flag && sc.test(r));
+  const P = new Map();
+  for (const r of rows) {
+    const o = P.get(r.eh_employee_id) || { name: r.employee, secs: new Set(), day: Array(7).fill(0), h: 0, c: 0, sal: false, est: false };
+    o.secs.add(SECTION_NAMES[r.section] || r.section); o.day[days.indexOf(r.work_date)] += +r.hours || 0; o.h += +r.hours || 0; o.c += +(r.cost || 0);
+    o.sal ||= r.sal; o.est ||= r.estimated; P.set(r.eh_employee_id, o);
+  }
+  const people = [...P.values()].sort((a, b) => b.c - a.c);
+  const SEC = new Map();
+  for (const r of rows) { const k = SECTION_NAMES[r.section] || r.section; const o = SEC.get(k) || { day: Array(7).fill(0), h: 0, c: 0, n: new Set() }; o.day[days.indexOf(r.work_date)] += +r.hours || 0; o.h += +r.hours || 0; o.c += +(r.cost || 0); o.n.add(r.eh_employee_id); SEC.set(k, o); }
+  const totH = people.reduce((a, p) => a + p.h, 0), totC = people.reduce((a, p) => a + p.c, 0);
+  const wkTot = d.lw.filter(r => r.week_end === wk && sc.week(r)).reduce((a, r) => ({ h: a.h + +r.hours, c: a.c + +(r.cost || 0) }), { h: 0, c: 0 });
+  const dayTot = days.map((_, i) => people.reduce((a, p) => a + p.day[i], 0));
+  const hcell = h => h ? (+h).toFixed(1).replace(/\.0$/, '') : '<span class="mu">–</span>';
+  const scopes = [['plant', 'Plant'], ...S.stores.filter(s => d.lw.some(r => r.store_id === s.id)).map(s => [s.code, s.name]), ['repairs', 'Repairs'], ['drdrapes', 'Dr Drapes'], ['all', 'Everyone']];
+  setTimeout(() => { const s = $('#lbsc'); if (s) s.onchange = () => { location.hash = `#/labour/week/${wk}/${s.value}`; }; });
+  el.innerHTML = `
+  <div class="row" style="margin-bottom:12px"><select id="lbsc">${scopes.map(([k, n]) => `<option value="${k}" ${k === scope ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="sp"></span>${lbWeekPicker(weeksList, wk, '#/labour/week/').replace('<select', `<select data-scope="${scope}"`)}</div>
+  <div class="tiles">
+    <div class="tile"><div class="l">${esc(sc.name)} labour</div><div class="v">${money(totC)}</div><div class="d mu">week ending ${fmtD(wk)}${people.some(p => p.est) ? ' · estimated until the pay run lands' : ''}</div></div>
+    <div class="tile"><div class="l">Hours</div><div class="v">${num(totH)}</div><div class="d mu">${people.length} people</div></div>
+    <div class="tile"><div class="l">Average cost an hour</div><div class="v">${totH ? money(totC / totH, 2) : '–'}</div><div class="d mu">wages + super</div></div>
+    <div class="tile"><div class="l">Busiest day</div><div class="v">${dayTot.some(Boolean) ? DN[dayTot.indexOf(Math.max(...dayTot))] : '–'}</div><div class="d mu">${num(Math.max(...dayTot))} hours</div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Who worked <small>hours each day; click a heading to sort</small></h2><div class="scroll"><table>
+    <tr><th>Person</th><th>Section</th>${DN.map(x => `<th>${x}</th>`).join('')}<th>Hours</th><th>Cost</th><th>$ / hr</th></tr>
+    ${people.map(p => `<tr><td>${esc(p.name)}${p.sal ? ' <span class="chip">salaried</span>' : ''}</td><td style="white-space:normal;text-align:left">${esc([...p.secs].join(', '))}</td>${p.day.map(h => `<td>${hcell(h)}</td>`).join('')}<td><b>${hcell(p.h)}</b></td><td>${money(p.c)}</td><td>${p.h ? money(p.c / p.h, 2) : '–'}</td></tr>`).join('') || '<tr><td colspan="12" class="mu">Nobody this week.</td></tr>'}
+    <tr class="tot"><td>Total</td><td></td>${dayTot.map(h => `<td>${hcell(h)}</td>`).join('')}<td>${hcell(totH)}</td><td>${money(totC)}</td><td>${totH ? money(totC / totH, 2) : '–'}</td></tr>
+  </table></div></div>
+  <div class="card"><h2>By section</h2><div class="scroll"><table>
+    <tr><th>Section</th>${DN.map(x => `<th>${x}</th>`).join('')}<th>Hours</th><th>Cost</th><th>People</th></tr>
+    ${[...SEC.entries()].sort((a, b) => b[1].c - a[1].c).map(([k, o]) => `<tr><td>${esc(k)}</td>${o.day.map(h => `<td>${hcell(h)}</td>`).join('')}<td>${hcell(o.h)}</td><td>${money(o.c)}</td><td>${o.n.size}</td></tr>`).join('')}
+  </table></div></div>
+  ${flagged.length ? `<div class="card alert"><b>${flagged.length} shift${flagged.length > 1 ? 's' : ''} over 14 hours left out</b> (probably a missed clock-off; no cost counted): ${flagged.map(f => `${esc(f.employee)} ${fmtD(f.work_date)} ${num(f.hours)}h`).join(' · ')}</div>` : ''}
+  <p class="note">From Employment Hero timesheets (read-only), each shift at that person's cost per hour for the covering pay run; salaried people who don't clock on are spread over weekdays. ${Math.abs(wkTot.c - totC) > Math.max(20, wkTot.c * .01) ? `The ${esc(sc.name)} screens show ${money(wkTot.c)} for this week; the difference is counter time moved from repairers to the stores (it's split by day there, not by shift).` : `Matches the ${money(wkTot.c)} on the ${esc(sc.name)} screens.`}</p>`;
+  const wkSelEl = el.querySelector('select[data-scope]'); if (wkSelEl) setTimeout(() => { wkSelEl.onchange = () => { location.hash = `#/labour/week/${wkSelEl.value}/${scope}`; }; });
+}
+
+/* ---------- one store, week by week (like Dr Drapes) ---------- */
+async function lbStoreWeeks(el, code) {
+  const d = await lbData();
+  const stores = S.stores.filter(s => d.lw.some(r => r.store_id === s.id));
+  const s = stores.find(x => x.code === code) || stores[0];
+  if (!s) { el.innerHTML = '<div class="card">No store labour loaded yet.</div>'; return; }
+  const noLab = new Set(S.services.filter(x => x.labour_exclude).map(x => x.name));
+  const ids = [s.id, ...S.stores.filter(x => x.labour_parent_id === s.id).map(x => x.id)];
+  const salesWeeks = new Set(d.sw.map(r => r.week_end));
+  const weeksList = [...new Set(d.lw.map(r => r.week_end))].filter(w => w <= lastSunday()).sort();
+  const { data: locs } = await sb.from('labour_locations').select('eh_location_id,store_id').eq('org_id', S.org.id);
+  const myLocs = (locs || []).filter(l => l.store_id === s.id).map(l => l.eh_location_id);
+  const roster = myLocs.length ? await all(() => sb.from('labour_roster').select('work_date,hours').eq('org_id', S.org.id).in('eh_location_id', myLocs).gte('work_date', addDays(weeksList[0], -6))) : [];
+  const rows = weeksList.map(w => {
+    const lab = d.lw.filter(r => r.week_end === w && r.store_id === s.id && r.section !== 'alterations');
+    const sw = d.sw.filter(r => r.week_end === w && ids.includes(r.store_id) && d.svcCh[r.service] === 'retail');
+    return { w, c: lab.reduce((a, r) => a + +(r.cost || 0), 0), h: lab.reduce((a, r) => a + +r.hours, 0), sal: lab.reduce((a, r) => a + +(r.salaried_cost || 0), 0), e: lab.some(r => r.estimated),
+      sales: sw.filter(r => !noLab.has(r.service)).reduce((a, r) => a + +r.sales_gross / GST, 0), orders: sw.reduce((a, r) => a + +r.orders, 0), has: salesWeeks.has(w),
+      rost: roster.filter(x => x.work_date > addDays(w, -7) && x.work_date <= w).reduce((a, x) => a + +x.hours, 0) };
+  }).filter(r => r.c > 0);
+  const roll = (i, n) => { const p = rows.slice(0, i + 1).filter(r => r.has).slice(-n); return p.length < n ? null : p.reduce((a, r) => a + r.c, 0) / p.reduce((a, r) => a + r.sales, 0); };
+  rows.forEach((r, i) => { r.r4 = r.has ? roll(i, 4) : null; r.r12 = r.has ? roll(i, 12) : null; });
+  const withSales = rows.filter(r => r.has), cur = withSales[withSales.length - 1] || {}, last12 = withSales.slice(-12);
+  const sum = (a, f) => a.reduce((x, r) => x + f(r), 0);
+  const kids = S.stores.filter(x => x.labour_parent_id === s.id).map(x => x.name);
+  setTimeout(() => { const e = $('#lbst'); if (e) e.onchange = () => { location.hash = '#/labour/store/' + e.value; }; });
+  el.innerHTML = `
+  <div class="row" style="margin-bottom:12px"><select id="lbst">${stores.map(x => `<option value="${x.code}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="note">${kids.length ? `counts ${esc(kids.join(', '))} sales and driver with this store` : ''}</span><span class="sp"></span><a class="btn ghost" href="#/labour/stores">All stores</a></div>
+  <div class="tiles">
+    <div class="tile"><div class="l">Last week with sales</div><div class="v">${wTxt(wpct(cur.c, cur.sales), .25, .30)}</div><div class="d mu">${cur.w ? `${money(cur.c)} on ${money(cur.sales)}, w/e ${fmtD(cur.w)}` : ''}</div></div>
+    <div class="tile"><div class="l">4-week rolling</div><div class="v">${wTxt(cur.r4, .25, .30)}</div><div class="d mu">wage % of retail sales ex GST</div></div>
+    <div class="tile"><div class="l">12-week rolling</div><div class="v">${wTxt(cur.r12, .25, .30)}</div><div class="d mu">${money(sum(last12, r => r.c))} on ${money(sum(last12, r => r.sales))}</div></div>
+    <div class="tile"><div class="l">Labour a week</div><div class="v">${money(sum(last12, r => r.c) / (last12.length || 1))}</div><div class="d mu">${num(sum(last12, r => r.h) / (last12.length || 1))} hours · ${money(sum(last12, r => r.sal) / (last12.length || 1))} salaried</div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Week by week <small>${esc(s.name)} · counter and store delivery labour · retail sales ex GST, shoe repairs left out</small></h2><div class="scroll"><table>
+    <tr><th>Week ending</th><th>Labour</th><th>Hours</th><th>Rostered</th><th>of which salaried</th><th>Retail sales</th><th>Orders</th><th>Wage %</th><th>4-wk %</th><th>12-wk %</th><th>Orders / labour hr</th></tr>
+    ${rows.slice().reverse().map(r => `<tr><td>${wkLink(r.w, s.code)}${r.e ? ' <span class="chip">est</span>' : ''}</td><td>${money(r.c)}</td><td>${num(r.h)}</td><td>${r.rost ? num(r.rost) : '–'}</td><td class="mu">${r.sal ? money(r.sal) : '–'}</td>
+      <td>${r.has ? money(r.sales) : '<span class="mu">not loaded</span>'}</td><td>${r.has ? num(r.orders) : ''}</td><td>${r.has ? wTxt(wpct(r.c, r.sales), .25, .30) : '–'}</td><td>${wTxt(r.r4, .25, .30)}</td><td>${wTxt(r.r12, .25, .30)}</td><td>${r.has && r.h ? (r.orders / r.h).toFixed(1) : '–'}</td></tr>`).join('')}
+  </table></div><p class="note">Click a week to see who worked it. Wage % shading: under 25% green, 25 to 30% amber, over 30% red. Rostered hours are the Employment Hero roster for this store's locations.</p></div>`;
 }
