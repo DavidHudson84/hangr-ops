@@ -616,7 +616,7 @@ async function uploadView() {
   app.innerHTML = `${pageHead('My Clean POS', 'Upload')}
   <div class="card"><h2>My Clean POS exports</h2>
     <p>Drop in any number of <b>Sales Incoming</b> or <b>Customer Orders</b> Excel files. Each file is checked, then loaded. Loading the same file twice is safe: it replaces what was there, it never adds twice.</p>
-    <div class="drop" id="drop">Drop .xlsx files here, or <label style="display:inline;color:var(--blue);cursor:pointer"><input type="file" id="fi" accept=".xlsx,.xls" multiple hidden>choose files</label></div>
+    <div class="drop" id="drop">Drop .xlsx files here, or <label style="display:inline;color:var(--accent);cursor:pointer;text-decoration:underline"><input type="file" id="fi" accept=".xlsx,.xls" multiple hidden>choose files</label></div>
     <div class="log" id="log"></div>
     <p class="note">Each week, Monday to Sunday: <b>Sales Incoming by Store, Service and Order</b> (Include discounts ticked) first, then <b>Customer Orders</b>, then <b>Coupons and Discounts</b> (Paid and Active ticked, grouped Store, Discount, Order). Backfill: one whole calendar month per file. A file is only loaded if it's complete and adds up; anything that looks wrong is stopped with the reason. Every loaded period is then locked, so old reports never change; only David can unlock one.</p>
   </div>
