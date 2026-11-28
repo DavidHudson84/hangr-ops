@@ -390,7 +390,7 @@ async function lbWeek(el, wkSel, scope = 'plant') {
   <div class="row" style="margin-bottom:12px"><select id="lbsc">${scopes.map(([k, n]) => `<option value="${k}" ${k === scope ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="sp"></span>${lbWeekPicker(weeksList, wk, '#/labour/week/').replace('<select', `<select data-scope="${scope}"`)}</div>
   <div class="tiles">
     <div class="tile"><div class="l">${esc(sc.name)} labour</div><div class="v">${money(totC)}</div><div class="d mu">week ending ${fmtD(wk)}${people.some(p => p.est) ? ' · estimated until the pay run lands' : ''}</div></div>
-    <div class="tile"><div class="l">Hours</div><div class="v">${num(totH)}</div><div class="d mu">${people.length} people</div></div>
+    <div class="tile"><div class="l">Hours</div><div class="v">${num(totH)}</div><div class="d mu">${people.length} people${flagged.length ? ` · plus ${num(flagged.reduce((x, f) => x + +f.hours, 0))} h in shifts over 14 hours, not costed (the ${esc(sc.name)} screens count those hours)` : ''}</div></div>
     <div class="tile"><div class="l">Average cost an hour</div><div class="v">${totH ? money(totC / totH, 2) : '–'}</div><div class="d mu">wages + super</div></div>
     <div class="tile"><div class="l">Busiest day</div><div class="v">${dayTot.some(Boolean) ? DN[dayTot.indexOf(Math.max(...dayTot))] : '–'}</div><div class="d mu">${num(Math.max(...dayTot))} hours</div></div>
   </div>
