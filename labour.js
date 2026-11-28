@@ -85,7 +85,7 @@ async function lbPlant(el, wkSel) {
   const lastSales = [...salesWeeks].sort().pop();
   el.innerHTML = `
   <div class="row" style="margin-bottom:12px"><span class="note">${P.est ? 'This week uses estimated rates until the pay run lands.' : ''}</span><span class="sp"></span>${lbWeekPicker(weeksList, wk, '#/labour/plant/')}</div>
-  ${!P.hasSales ? `<div class="card" style="border-color:#f3c5c0"><b>No POS sales loaded for this week.</b> Labour is current, but Sales Incoming is only loaded to ${fmtD(lastSales)}, so pieces per hour and wage % show for weeks up to then. Once the VA uploads the missing weeks they fill in here.</div>` : ''}
+  ${!P.hasSales ? `<div class="card alert"><b>No POS sales loaded for this week.</b> Labour is current, but Sales Incoming is only loaded to ${fmtD(lastSales)}, so pieces per hour and wage % show for weeks up to then. Once the VA uploads the missing weeks they fill in here.</div>` : ''}
   <div class="tiles">
     <div class="tile"><div class="l">Plant labour</div><div class="v">${money(P.totC)}</div><div class="d mu">${num(P.totH)} hours</div></div>
     <div class="tile"><div class="l">Plant work value</div><div class="v">${P.hasSales ? money(P.totS) : '–'}</div><div class="d mu">ex GST: POS sales by service + restoration and linen billed in Xero</div></div>

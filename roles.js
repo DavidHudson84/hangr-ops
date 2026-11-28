@@ -77,7 +77,7 @@ async function posMetrics() {
 }
 
 const hoursFlag = x => x.holders.length && x.hours_pw > x.fte * FULL_WEEK * 1.15;
-const statusChip2 = s => s === 'approved' ? '<span class="chip" style="background:#e7f6ec;color:var(--good)">approved</span>' : '<span class="chip">draft</span>';
+const statusChip2 = s => s === 'approved' ? '<span class="chip ok">approved</span>' : '<span class="chip">draft</span>';
 
 /* ---------- org chart ---------- */
 async function lbOrg(el) {

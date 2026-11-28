@@ -20,7 +20,7 @@ function spark(points, lastw) {
   const start = addDays(lastw, -175), weeks = [...Array(26)].map((_, i) => addDays(start, i * 7));
   const m = Object.fromEntries(points.map(p => [p.w, +p.a]));
   const vals = weeks.map(w => Math.max(0, m[w] || 0)), mx = Math.max(...vals, 1);
-  return `<svg width="104" height="22" viewBox="0 0 104 22" aria-hidden="true">${vals.map((v, i) => `<rect x="${i * 4}" y="${22 - Math.max(v ? 1 : 0, v / mx * 22)}" width="3" height="${Math.max(v ? 1 : 0, v / mx * 22)}" fill="${i >= 22 ? '#2E75B6' : '#a9bfdc'}"/>`).join('')}</svg>`;
+  return `<svg width="104" height="22" viewBox="0 0 104 22" aria-hidden="true">${vals.map((v, i) => `<rect x="${i * 4}" y="${22 - Math.max(v ? 1 : 0, v / mx * 22)}" width="3" height="${Math.max(v ? 1 : 0, v / mx * 22)}" fill="${i >= 22 ? 'var(--bar-hi)' : 'var(--bar)'}"/>`).join('')}</svg>`;
 }
 
 async function accountsView(filter = 'commercial') {

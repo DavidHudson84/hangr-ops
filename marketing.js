@@ -7,7 +7,7 @@ const MK_TABS = [['report', 'Report'], ['offers', 'Offers'], ['flows', 'Automate
 const GSM = /^[A-Za-z0-9 \n\r@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà~^{}\[\]\\|€]*$/;
 const segs = t => { const n = [...t].length; if (!GSM.test(t)) return n <= 70 ? 1 : Math.ceil(n / 67); const m = n + (t.match(/[~^{}\[\]\\|€]/g) || []).length; return m <= 160 ? 1 : Math.ceil(m / 153); };
 let FOOT = ' David from Master Dry Cleaners here. Reply STOP to opt out.';  // intro + opt-out, reset from Sending settings below
-const statusChip = s => `<span class="chip" style="${s === 'approved' || s === 'queued' || s === 'confirmed' ? 'background:#e6f4ea;color:#127a3d' : s === 'cancelled' ? 'background:#fdecea;color:#b42318' : ''}">${esc(s)}</span>`;
+const statusChip = s => `<span class="chip ${s === 'approved' || s === 'queued' || s === 'confirmed' ? 'ok' : s === 'cancelled' ? 'bad' : ''}">${esc(s)}</span>`;
 
 async function marketingView(tab = 'offers') {
   const { data: set } = await sb.from('sms_settings').select('*').eq('org_id', S.org.id).maybeSingle();
@@ -16,9 +16,9 @@ async function marketingView(tab = 'offers') {
   const stale = !asof || (Date.now() - new Date(asof)) / 864e5 > 10;
   app.innerHTML = `
   <div class="row ph"><h1 class="pt"><small>Marketing</small>${esc((MK_TABS.find(t => t[0] === tab) || MK_TABS[1])[1])}</h1><span class="sp"></span>
-    <span class="chip" style="${set?.mode === 'live' ? 'background:#e6f4ea;color:#127a3d' : set?.mode === 'test' ? 'background:#fff4e5;color:#b54708' : 'background:#fdecea;color:#b42318'}">Sending: ${set?.mode === 'live' ? 'LIVE' : set?.mode === 'test' ? 'test number only' : 'OFF'}</span>
-    <span class="chip ${stale ? '' : ''}" style="${stale ? 'background:#fdecea;color:#b42318' : ''}">Orders loaded to ${fmtD(asof)}</span></div>
-  ${stale ? '<div class="card" style="border-color:#f3c5c0"><b>Order data is out of date.</b> The automated flows and the monthly draw wait until Customer Orders are uploaded to within the last 10 days, so they never act on old information.</div>' : ''}
+    <span class="chip ${set?.mode === 'live' ? 'ok' : set?.mode === 'test' ? 'warn' : 'bad'}">Sending: ${set?.mode === 'live' ? 'LIVE' : set?.mode === 'test' ? 'test number only' : 'OFF'}</span>
+    <span class="chip ${stale ? 'bad' : ''}">Orders loaded to ${fmtD(asof)}</span></div>
+  ${stale ? '<div class="card alert"><b>Order data is out of date.</b> The automated flows and the monthly draw wait until Customer Orders are uploaded to within the last 10 days, so they never act on old information.</div>' : ''}
   <div id="mk"></div>`;
   const fn = { offers: mkOffers, flows: mkFlows, loyalty: mkLoyalty, referrals: mkReferrals, reviews: mkReviews, campaigns: mkCampaigns, test: mkTest, programs: mkPrograms, results: mkResults, report: mkReport, checks: mkChecks, optouts: mkOptouts, templates: mkTemplates, settings: mkSettings }[tab] || mkOffers;
   await fn($('#mk'));
@@ -355,7 +355,7 @@ async function mkChecks(el, weeks = 4) {
   if (!d?.periods?.length) { el.innerHTML = '<div class="card"><h2>Discount checks</h2><p class="note">Upload the weekly Coupons and Discounts report to start the checks.</p></div>'; return; }
   const flagged = d.flagged, serious = flagged.filter(f => f.flags.some(x => ['full', 'added_later', 'over_amount', 'over_pct', 'wrong_pct'].includes(x)));
   const cnt = k => flagged.filter(f => f.flags.includes(k)).length;
-  const chips = f => f.flags.map(x => `<span class="chip" style="${['full', 'added_later'].includes(x) ? 'background:#fde2e1;color:#b42318' : x === 'customer_unknown' ? '' : 'background:#fff1d6;color:#8a5300'}">${FLAG_TXT[x] || x}</span>`).join(' ');
+  const chips = f => f.flags.map(x => `<span class="chip ${['full', 'added_later'].includes(x) ? 'bad' : x === 'customer_unknown' ? '' : 'warn'}">${FLAG_TXT[x] || x}</span>`).join(' ');
   const norm = Object.fromEntries(d.store_norms.map(s => [s.store, s.counter_avg_pct]));
   el.innerHTML = `<div class="card"><h2>Discount checks <small>discounted orders paid in the last <select id="ckW">${[1, 4, 13, 26].map(w => `<option ${w === weeks ? 'selected' : ''} value="${w}">${w} week${w > 1 ? 's' : ''}</option>`).join('')}</select> of loaded weeks</small></h2>
     <div class="grid g4" style="margin-bottom:10px">
