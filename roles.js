@@ -84,8 +84,8 @@ function orgChart(O, kids, roots) {
   const who = p => { const n = p.holders.map(h => esc(h.name.split(' ')[0] + (h.name.split(' ')[1] ? ' ' + h.name.split(' ')[1][0] : ''))); return n.length > 4 ? n.slice(0, 4).join(', ') + ` +${n.length - 4}` : n.join(', '); };
   const box = (p, lvl = 0) => {
     const cls = !p.holders.length ? 'vac' : hoursFlag(p) ? 'over' : '';
-    return `<div class="ob ${cls} a-${p.area}" style="margin-left:${lvl * 14}px">
-      <a href="#/labour/role/${p.id}" class="ot">${esc(p.title)}${p.status !== 'approved' ? '<i class="od" title="draft"></i>' : ''}</a>
+    return `<div class="ob ${cls} a-${p.area}" style="margin-left:${lvl * 10}px">
+      <a href="#/labour/role/${p.id}" class="ot">${esc(p.title)}${p.status === 'approved' ? '<i class="oa" title="approved">✓</i>' : ''}</a>
       <div class="ow">${p.holders.length ? who(p) : '<b class="dn">vacant</b>'}</div>
       <div class="om"><span title="FTE the job needs">${(+p.fte).toFixed(1)} FTE</span><span title="FTE actually paid" class="${hoursFlag(p) ? 'warnx' : ''}">${p.holders.length ? fteP(p).toFixed(1) + ' paid' : ''}</span><span>${p.cost_pw ? money(p.cost_pw) + '/wk' : ''}</span></div>
     </div>`;
@@ -104,7 +104,7 @@ function orgChart(O, kids, roots) {
   return `<div class="orgc-top">${box(top)}<div class="lh c">${laneHead('Whole business', allPs).replace('<div class="lh">', '').replace(/<\/div>$/, '')}</div></div>
     <div class="orgc-bar"></div>
     <div class="orgc">${lanes.map(l => `<div class="lane a-${l.area}">${laneHead(l.title, l.ps)}${l.body}</div>`).join('')}</div>
-    <p class="note" style="margin-top:10px">Each box is a position: who holds it, the FTE the job needs, the FTE actually paid (last 9 weeks of pay runs, leave included) and its weekly cost. <span class="legend vac"></span> vacant <span class="legend over"></span> paid more than 15% over the FTE set <i class="od"></i> draft, not yet approved. Click a box for its role card.</p>`;
+    <p class="note" style="margin-top:10px">Each box is a position: who holds it, the FTE the job needs, the FTE actually paid (last 9 weeks of pay runs, leave included) and its weekly cost. <span class="legend vac"></span> vacant <span class="legend over"></span> paid more than 15% over the FTE set <i class="oa">✓</i> approved (the rest are drafts). Click a box for its role card.</p>`;
 }
 
 const hoursFlag = x => x.holders.length && x.hours_pw > x.fte * FULL_WEEK * 1.15;
