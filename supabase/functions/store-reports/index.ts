@@ -21,7 +21,7 @@ const pct = (a: number, b: number | null | undefined) => (b ? (a / b - 1) * 100 
 const pctTxt = (p: number | null) => p == null ? '–' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1) + '%';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // Hangr brand (same palette as the app): navy ink, warm paper, bronze accent
-const GREEN = '#2F7A4C', RED = '#B4402E', INK = '#16202E', MUTE = '#4B4E58', LINE = '#E3DCCD', BLUE = '#2E6FBF', GREY = '#CFC6B5',
+const GREEN = '#2F7A4C', RED = '#B4402E', INK = '#16202E', MUTE = '#4B4E58', LINE = '#E3DCCD', BLUE = '#4B4E58', GREY = '#D9D1C2',
   PAPER = '#F4F0E7', ACCENT = '#8E6B38', ACCENT2 = '#B0894F', CLOUD = '#FAF8F2', HL = '#F7F1E6';
 const SERIF = "Georgia,'Times New Roman',serif", SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 // one frame for every Hangr Ops email: navy band with the hanger mark, white card, small footer
