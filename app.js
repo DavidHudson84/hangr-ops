@@ -985,6 +985,7 @@ async function loadFile(file, say, override = false) {
   if (!from || !to) throw new Error(`Couldn't read the date range "${dm[0]}".`);
   const head = (grid[3] || []).map(h => String(h ?? '').trim().toLowerCase());
   if (/coupons and discounts/i.test(title)) return loadDiscounts(wb, file, from, to, say, override);
+  if (/discount/i.test(file.name)) throw new UploadStop([`This file is named as a discounts report, but it's a <b>${/customer orders/i.test(title) ? 'Customer Orders' : esc(title || 'different')}</b> export. In My Clean POS run the <b>Coupons and Discounts</b> report (Paid and Active ticked, grouped by Store, Discount and Order), export it as .xlsx and upload that. Nothing needs unlocking.`], [], []);
   const isCustOrders = head.includes('first order') || head.includes('last order');
   if (!isCustOrders && wb.SheetNames.includes('Flat') && head.includes('service') && head.includes('order')) return loadServiceOrders(wb, file, from, to, say, override);
   if (!isCustOrders && wb.SheetNames.includes('Flat') && !head.includes('service')) throw new UploadStop(["This Sales Incoming wasn't grouped by <b>Store, Service and Order</b>. Tick all three groupings on the filter screen and export again."], [], []);
