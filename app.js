@@ -613,8 +613,9 @@ async function storeView(code, weekSel) {
     sb.from('v_customers').select('id,full_name,mobile,first_order,lifetime_spend,order_count').eq('store_id', store.id).eq('is_commercial', false).not('first_order', 'is', null).gt('order_count', 0).order('first_order', { ascending: false }).limit(15),
     sb.from('v_customers').select('id,full_name,mobile,lifetime_spend,last_order,days_since,tier,order_count').eq('store_id', store.id).eq('is_commercial', false).gte('lifetime_spend', 500).gte('days_since', 45).lte('days_since', 180).order('lifetime_spend', { ascending: false }).limit(15),
     sb.from('commentary').select('*').eq('store_id', store.id).eq('week_end', wk).maybeSingle(),
-    isAdmin() ? sb.from('v_labour_week').select('week_end,cost').eq('store_id', store.id).neq('section', 'alterations').gte('week_end', addDays(wk, -77)).lte('week_end', wk) : Promise.resolve({ data: [] })]);
-  const labW = new Map(); for (const r of lab.data || []) labW.set(r.week_end, (labW.get(r.week_end) || 0) + +(r.cost || 0));
+    // weekly totals only (cost, hours): a store manager never sees who worked or what anyone is paid
+    sb.rpc('store_labour_totals', { p_store: store.id, p_from: addDays(wk, -77), p_to: wk })]);
+  const labW = new Map(), labH = new Map(); for (const r of lab.data || []) { labW.set(r.week_end, +(r.cost || 0)); labH.set(r.week_end, +(r.hours || 0)); }
   const kidIds = S.stores.filter(x => x.labour_parent_id === store.id).map(x => x.id);
   const noLab = new Set(S.services.filter(x => x.labour_exclude).map(x => x.name));
   const outR = w => (svc.data || []).filter(r => r.week_end === w && r.channel === 'retail' && noLab.has(r.service)).reduce((t, r) => t + +r.sales_gross, 0);
@@ -645,6 +646,11 @@ async function storeView(code, weekSel) {
     <div class="tile"><div class="l">Commercial booked here</div><div class="v">${money(c.commercial)}</div><div class="d mu">on-account work, not in retail</div></div>
     <div class="tile"><div class="l">Counter wage %</div><div class="v">${wageCur != null ? (wageCur * 100).toFixed(1) + '%' : '<span class="mu">–</span>'}</div><div class="d mu">${wage12 != null ? `12-wk ${(wage12 * 100).toFixed(1)}% · ` : ''}${labW.has(wk) ? money(labW.get(wk)) + ' labour' : 'no labour data this week'}</div></div>
   </div>
+  ${labW.size ? `<div class="card"><h2>Counter wages by week <small>store totals from payroll, against retail sales ex GST</small></h2><div class="scroll"><table>
+    <tr><th>Week ending</th><th>Retail sales ex GST</th><th>Hours</th><th>Labour</th><th>Wage %</th></tr>
+    ${ser.filter(w => labW.has(w.week_end)).slice(-12).reverse().map(w => { const ex = (w.retail + kidR(w.week_end)) / 1.1, l = labW.get(w.week_end);
+      return `<tr><td>${fmtD(w.week_end)}</td><td>${money(ex)}</td><td>${num(labH.get(w.week_end))}</td><td>${money(l)}</td><td>${ex ? (l / ex * 100).toFixed(1) + '%' : '–'}</td></tr>`; }).join('')}
+  </table></div></div>` : ''}
   <div class="card" style="margin-top:14px"><h2>Retail sales by week</h2>${barChart(withRolling(ser.slice(-52), 'retail'), 'retail', 'avg')}</div>
   ${await aovCard(ser, wk, [store.id])}
   <div class="grid split">

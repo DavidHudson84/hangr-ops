@@ -459,6 +459,9 @@
 
       account_health: () => memo('acc', accountHealth),
 
+      store_labour_totals: (a) => { const m = new Map();
+        for (const r of T.v_labour_week) if (r.store_id === a.p_store && r.section !== 'alterations' && r.week_end >= a.p_from && r.week_end <= a.p_to) { const o = m.get(r.week_end) || { week_end: r.week_end, cost: 0, hours: 0 }; o.cost += +r.cost; o.hours += +r.hours; m.set(r.week_end, o); }
+        return [...m.values()].sort((x, y) => x.week_end < y.week_end ? -1 : 1); },
       sales_yoy: () => memo('yoy', () => {
         const W = ASOF, rows = [];
         const add = (stream, m) => rows.push({ stream, w1: r2(sumWeeks(m, W, W)), w1ly: r2(sumWeeks(m, W - 364, W - 364)), w4: r2(sumWeeks(m, W - 21, W)), w4ly: r2(sumWeeks(m, W - 21 - 364, W - 364)), w12: r2(sumWeeks(m, W - 77, W)), w12ly: r2(sumWeeks(m, W - 77 - 364, W - 364)) });
