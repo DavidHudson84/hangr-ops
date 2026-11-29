@@ -321,8 +321,8 @@
      "block": "start"
     }
    ],
-   "say": "You don't load any of this yourself. Each Monday your admin sends us last week's POS reports, or the POS emails them on a schedule, and payroll comes across on its own. We check every file before it loads, and once a week is in, it's locked, so last month's figures can't quietly change.",
-   "secs": 17.45
+   "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has eight flagged orders and averages twenty-five percent off, against twenty-one for the store.",
+   "secs": 14.9
   },
   {
    "hash": "#/upload",
@@ -333,8 +333,8 @@
      "block": "start"
     }
    ],
-   "say": "Then the screens update and the Monday emails go out the same day: one for each store manager, a marketing results email, and a labour email for the owner.",
-   "secs": 8.66
+   "say": "You don't load any of this yourself. Each Monday your admin sends us last week's POS reports, or the POS emails them on a schedule, and payroll comes across on its own. We check every file before it loads, and once a week is in, it's locked, so last month's figures can't quietly change.",
+   "secs": 17.45
   },
   {
    "hash": "#/admin/reports",
@@ -345,8 +345,8 @@
      "block": "start"
     }
    ],
-   "say": "Then the Monday emails go out on their own: one for each store manager, a marketing results email, and a labour email for the owner.",
-   "secs": 7.61
+   "say": "Then the screens update and the Monday emails go out the same day: one for each store manager, a marketing results email, and a labour email for the owner.",
+   "secs": 8.66
   },
   {
    "hash": "#/group",

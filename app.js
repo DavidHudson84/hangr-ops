@@ -202,7 +202,7 @@ async function loginView(msg = '') {
     <video id="lpv1" controls playsinline preload="metadata" poster="video/hangr-ops-intro.jpg?v=2"><source src="video/hangr-ops-intro.mp4?v=2" type="video/mp4"></video>
     <div class="lp-vrow"><p class="note">Every figure in the videos and the demo belongs to Main St Dry Cleaners, a made-up three-store business in Bendigo. No real customer or business data is shown.</p>
       <button class="btn ghost" id="lpFull">Watch the full walk-through</button></div>
-    <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg?v=2" hidden><source src="video/hangr-ops-walkthrough.mp4?v=2" type="video/mp4"></video>
+    <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg?v=3" hidden><source src="video/hangr-ops-walkthrough.mp4?v=3" type="video/mp4"></video>
   </section>
   <section class="lp-feat">${LP_FEATURES.map(([h, b]) => `<div><h3>${esc(h)}</h3><p>${esc(b)}</p></div>`).join('')}</section>
   <section class="lp-week"><h2>How it works</h2><p class="lp-sub">You don't set anything up or run anything yourself. Hangr does the work; you get the answers.</p><ol>
