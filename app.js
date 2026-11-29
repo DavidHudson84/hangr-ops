@@ -135,23 +135,63 @@ $('#burger').onclick = () => document.body.classList.toggle('navopen');
 $('#scrim').onclick = () => document.body.classList.remove('navopen');
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) document.body.classList.remove('navopen'); });
 
+const LP_FEATURES = [
+  ['Sales by store', 'Last week, the 12-week average and the same week last year, by service, for every store and the group. Retail and commercial work are kept apart.'],
+  ['Customers', "Who's new, who's drifting and who has only been in once. Full lists you can sort, open and download."],
+  ['Marketing that shows its return', 'Six offers a year plus welcome, lapsing and win-back texts. A 10% hold-back group shows the extra sales each text caused, against what it cost.'],
+  ['Labour and rostering', 'Wage % by plant section and by store, pieces per labour hour, and a roster plan built from the forecast for the week ahead.'],
+  ['Org chart and role cards', 'Every position, who holds it, the FTE the job needs against the hours you pay for, and what it costs each week.'],
+  ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet.'],
+  ['Uploads that check themselves', "Weekly POS files are checked before they load and locked once they're in, so last month's figures never quietly change."],
+  ['Monday reports', 'An email for every store and a labour email for the owner. Store managers sign in and see their own store only, with two-factor on every login.']];
+
 function loginView(msg = '') {
-  $('#hdr').hidden = true;
-  app.innerHTML = `<div class="card login">
+  $('#hdr').hidden = true; document.body.classList.add('lp-on');
+  app.innerHTML = `<div class="lp">
+  <header class="lp-top"><span class="brand"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i><span>Ops</span></b></span><span class="sp"></span>
+    <a class="lp-link" href="demo/">Try the demo</a><button class="btn" id="lpSign">Sign in</button></header>
+  <section class="lp-hero">
+    <div class="lp-copy">
+      <div class="lp-eye">For dry cleaners and laundries</div>
+      <h1>Know how every store did last week, before Monday's first coffee.</h1>
+      <p>Hangr Ops reads your POS exports and payroll and shows sales, customers and wages for each store on one screen. It also sends the texts that bring lapsed customers back, and tells you what each one earned.</p>
+      <div class="row lp-cta"><button class="btn" id="lpWatch">Watch the 90-second tour</button><a class="btn ghost" href="demo/">Explore the demo</a></div>
+    </div>
+    <div class="card login" id="signin">
     <h2>Sign in</h2>
     <form id="lf">
       <label>Email</label><input id="em" type="email" autocomplete="username" required>
       <label>Password</label><input id="pw" type="password" autocomplete="current-password" required minlength="8">
       <div class="row" style="margin-top:14px"><button class="btn">Sign in</button>
       <button class="btn ghost" type="button" id="fp">Forgot password?</button></div>
-      <p class="note">New here? Ask David or your manager for an invite: it arrives by email.</p>
+      <p class="note">New here? Ask your manager for an invite: it arrives by email.</p>
       <p class="note" id="lm">${esc(msg)}</p>
-    </form></div>`;
+    </form></div>
+  </section>
+  <section class="lp-video" id="lpVideo">
+    <video id="lpv1" controls playsinline preload="metadata" poster="video/hangr-ops-intro.jpg"><source src="video/hangr-ops-intro.mp4" type="video/mp4"></video>
+    <div class="lp-vrow"><p class="note">Every figure in the videos and the demo belongs to Main St Dry Cleaners, a made-up three-store business in Bendigo. No real customer or business data is shown.</p>
+      <button class="btn ghost" id="lpFull">Watch the full walk-through</button></div>
+    <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg" hidden><source src="video/hangr-ops-walkthrough.mp4" type="video/mp4"></video>
+  </section>
+  <section class="lp-feat">${LP_FEATURES.map(([h, b]) => `<div><h3>${esc(h)}</h3><p>${esc(b)}</p></div>`).join('')}</section>
+  <section class="lp-week"><h2>How it fits into the week</h2><ol>
+    <li><b>Monday morning.</b> Your admin drops last week's two POS exports into Upload. Anything that doesn't add up is stopped before it loads.</li>
+    <li><b>Straight after.</b> Each store manager gets their store's email: sales against last year, customers, and wage % if you switch it on.</li>
+    <li><b>During the week.</b> Approved offers and reminder texts go out inside the hours you set, capped at two a month per customer.</li>
+    <li><b>Any time.</b> Open a store, a customer, an account or a week of wages and see who, what and how much.</li></ol>
+    <p><a class="btn" href="demo/">Explore the demo</a></p></section>
+  <footer class="lp-foot">Hangr Ops is built in Melbourne by Hangr, by people who have run dry cleaners for three generations.</footer>
+  </div>`;
+  const toSign = () => { $('#signin').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => $('#em').focus(), 350); };
+  $('#lpSign').onclick = toSign;
+  $('#lpWatch').onclick = () => { $('#lpVideo').scrollIntoView({ behavior: 'smooth', block: 'start' }); const v = $('#lpv1'); v.play().catch(() => { }); };
+  $('#lpFull').onclick = () => { const v = $('#lpv2'); $('#lpv1').pause(); v.hidden = false; v.scrollIntoView({ behavior: 'smooth', block: 'center' }); v.play().catch(() => { }); };
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
     if (error) $('#lm').innerHTML = `<span class="err">${esc(error.message === 'Invalid login credentials' ? 'Email or password not right.' : error.message === 'Email not confirmed' ? 'Open the invite email first to set up this login.' : error.message)}</span>`;
-    else boot();
+    else { document.body.classList.remove('lp-on'); boot(); }
   };
   $('#fp').onclick = async () => {
     const email = $('#em').value.trim();

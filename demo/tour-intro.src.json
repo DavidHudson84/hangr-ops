@@ -1,0 +1,23 @@
+{
+ "rate": "+4%",
+ "steps": [
+  {"hash": "#/group", "wait": "h2:text=Stores", "do": [{"hl": "h2:text=Stores", "block": "center"}],
+   "say": "This is Hangr Ops, running Main St Dry Cleaners, a made-up three-store business in Bendigo. Each Monday it loads last week's sales, and every store sits next to its own twelve-week average and the same week last year."},
+  {"hash": "#/store/main_st", "wait": "text=Retail sales by week", "do": [{"hl": ".tiles", "exact": true, "block": "start"}],
+   "say": "Open a store and you get its whole week: sales, average ticket, the services that moved, and the counter wage percentage."},
+  {"do": [{"hl": "h2:text=Drifting", "block": "center"}],
+   "say": "These are good customers who've gone quiet. Five hundred dollars or more through the door, and nothing for six weeks or more. One click gives you the full list to call or text."},
+  {"hash": "#/accounts", "wait": "text=Account health", "do": [{"hl": "table", "block": "start"}],
+   "say": "Commercial accounts are measured against their own normal. Myrtle Creek Aged Care is down by almost half and Rosella Ridge has gone quiet, so someone rings them this week, not next quarter."},
+  {"hash": "#/labour/plant", "wait": "h2:text=By work stream", "do": [{"hl": "h2:text=By work stream", "block": "center"}],
+   "say": "Wages come straight from payroll. The plant is split by work stream, with pieces per hour, labour per piece, and wage percentage against the work each team actually produced."},
+  {"hash": "#/labour/roster", "wait": "text=Roster plan", "do": [{"hl": "h2:text=Plant, week of", "block": "center"}],
+   "say": "The roster plan forecasts next week's work and turns it into the hours each section needs, so you can see a blown roster before it's paid."},
+  {"hash": "#/marketing/offers", "wait": "h1", "do": [{"pause": 600}, {"scrollBy": 280}],
+   "say": "Marketing runs once you've approved it. Six offers a year, plus welcome, lapsing and win-back texts, capped so nobody gets more than two a month."},
+  {"hash": "#/marketing/report", "wait": "text=Marketing results", "do": [{"pause": 900}, {"scrollBy": 260}],
+   "say": "One customer in ten is held back from every send, so you see the extra sales each text actually caused, against what it cost."},
+  {"hash": "#/group", "wait": "h2:text=Stores", "do": [{"top": true}],
+   "say": "Hangr Ops. Every store, every customer and every wage dollar, every week. Built in Melbourne by people who run dry cleaners."}
+ ]
+}

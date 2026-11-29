@@ -1,0 +1,334 @@
+{
+ "rate": "+4%",
+ "steps": [
+  {
+   "hash": "#/group",
+   "wait": "h2:text=Stores",
+   "do": [
+    {
+     "pause": 400
+    }
+   ],
+   "say": "This is Hangr Ops. We'll walk through it using Main St Dry Cleaners, a made-up business in Bendigo with three stores and a plant behind the Main Street shop. Every figure you'll see is invented, but every screen is the real thing."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Stores",
+     "block": "center"
+    }
+   ],
+   "say": "The group screen opens on last week. Each store's retail sales sit next to its own twelve-week average and the same week last year, with tickets, pieces and dollars per piece. Commercial work is kept separate, so an account doesn't make a store look busier than it is."
+  },
+  {
+   "do": [
+    {
+     "scroll": "h2:text=Retail customers",
+     "block": "center"
+    },
+    {
+     "click": "button:text=12 months",
+     "after": 900
+    },
+    {
+     "hl": "h2:text=Retail customers",
+     "scrollTo": false
+    }
+   ],
+   "say": "Further down, retail customers by store. Switch between last week, last month, three months or a year to see how many came in, how many were new, and how many came back after six months away."
+  },
+  {
+   "hash": "#/store/main_st",
+   "wait": "text=Retail sales by week",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    }
+   ],
+   "say": "Each store has its own page, and a store manager who logs in sees only theirs. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Services",
+     "block": "start"
+    }
+   ],
+   "say": "Services shows what moved this week against the store's normal: shirts, dry cleaning, wedding gowns, doonas, each with orders, pieces and dollars per piece."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Drifting",
+     "block": "center"
+    }
+   ],
+   "say": "Best customers on one side. On the other, the drifting list: people who've spent five hundred dollars or more and haven't been in for six weeks to six months. Those are the calls worth making."
+  },
+  {
+   "do": [
+    {
+     "click": "h2:text=Drifting >> a:text=See all",
+     "after": 1200
+    },
+    {
+     "hl": "table",
+     "block": "start"
+    }
+   ],
+   "say": "See all opens the full list for that store. Click any heading to sort it, or download it for a phone list."
+  },
+  {
+   "hash": "#/store/main_st",
+   "wait": "h2:text=Best customers",
+   "do": [
+    {
+     "scroll": "h2:text=Best customers",
+     "block": "center",
+     "after": 700
+    },
+    {
+     "click": "a:text=Courtney Webb",
+     "after": 1300
+    },
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    }
+   ],
+   "say": "Open a customer and you see their whole history. Courtney is a VIP at Main Street: almost nine thousand dollars since mid twenty twenty-four, in about every six days."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Services used",
+     "block": "start"
+    }
+   ],
+   "say": "What she uses, and how often. Curtains only once all year, so a curtain offer is a fair bet. A shirt discount she'd use anyway is not."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Marketing history",
+     "block": "start"
+    }
+   ],
+   "say": "Every text she's been sent, and what she ordered after it. Discounts on her orders show who gave them, so nothing gets handed out quietly."
+  },
+  {
+   "hash": "#/store/strathdale",
+   "wait": "text=Retail sales by week",
+   "do": [
+    {
+     "scroll": "h2:text=Commentary",
+     "block": "center",
+     "after": 600
+    },
+    {
+     "hl": "h2:text=Commentary",
+     "scrollTo": false
+    }
+   ],
+   "say": "Strathdale is the soft one, about five percent down on the same week last year. The manager's note explains it: road works out the front and a new laundromat across the road. The note goes out in the Monday report too."
+  },
+  {
+   "hash": "#/accounts",
+   "wait": "text=Account health",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    }
+   ],
+   "say": "Accounts tracks every commercial customer against its own usual month."
+  },
+  {
+   "do": [
+    {
+     "hl": "table",
+     "block": "start"
+    }
+   ],
+   "say": "Myrtle Creek Aged Care is down by almost half, Rosella Ridge has gone quiet since October, and Bullock Creek Caravan Park is lost. Ridgeline Uniforms is up on a new council contract. Each one has an owner and a note, and the watched ones land in the Monday email."
+  },
+  {
+   "hash": "#/labour/plant",
+   "wait": "h2:text=By work stream",
+   "do": [
+    {
+     "hl": "h2:text=By work stream",
+     "block": "center"
+    }
+   ],
+   "say": "Labour comes straight from payroll each morning. The plant is split into shirts, dry cleaning, and wash and fold, with pieces per hour, labour per piece and wage percentage against the work each team produced."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Plant wage % by week",
+     "block": "start"
+    }
+   ],
+   "say": "Week by week, you can see the roster change in September. Plant wages were running at thirty-six percent of the work. They've sat in the low thirties since."
+  },
+  {
+   "hash": "#/labour/week/2026-11-22/plant",
+   "wait": "h2:text=Who worked",
+   "do": [
+    {
+     "hl": "h2:text=Who worked",
+     "block": "start"
+    }
+   ],
+   "say": "Click any week to see who worked it: hours each day, their section and the cost. Shifts over fourteen hours are flagged so a missed clock-off doesn't hide in the average."
+  },
+  {
+   "hash": "#/labour/stores",
+   "wait": "h2:text=Stores",
+   "do": [
+    {
+     "hl": "table",
+     "block": "start"
+    }
+   ],
+   "say": "Stores get the same treatment: counter labour against each shop's retail sales. Strathdale's counter is costing about thirty-two percent of its sales, against twenty-two at Main Street."
+  },
+  {
+   "hash": "#/labour/roster",
+   "wait": "text=Roster plan",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    }
+   ],
+   "say": "The roster plan forecasts next week from the same week last year and the recent trend, then turns it into hours at your own pieces-per-hour standards."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Stores, week of",
+     "block": "center"
+    }
+   ],
+   "say": "It checks each store's roster too, against the hours its forecast sales can carry. Anything over shows in hours and in dollars a week."
+  },
+  {
+   "hash": "#/labour/org",
+   "wait": "h2:text=Structure",
+   "do": [
+    {
+     "hl": "h2:text=Structure",
+     "block": "start"
+    }
+   ],
+   "say": "The org chart shows every position, who holds it, the full-time equivalent the job needs against the hours actually paid, and what it costs each week. Vacancies and overstaffed roles stand out."
+  },
+  {
+   "do": [
+    {
+     "click": ".ob.over .ot",
+     "after": 1400
+    },
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "Each box opens a role card: what the job is for, what good looks like, and the numbers it's measured on, ready to print for a review."
+  },
+  {
+   "hash": "#/marketing/offers",
+   "wait": "h2:text=The six offers",
+   "do": [
+    {
+     "hl": "h2:text=The six offers",
+     "block": "start"
+    }
+   ],
+   "say": "Marketing. Six offers a year, one every two months, each in a version for VIPs, regulars, casuals and lapsed customers. Nothing goes out until it's approved, and sends are spread over days so the plant isn't flooded."
+  },
+  {
+   "hash": "#/marketing/flows",
+   "wait": "h2:text=Automated flows",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "Automated flows run every morning: a welcome after the first visit, a nudge when someone passes their own usual gap, a win-back after six months, a reminder for work left uncollected, and a review request."
+  },
+  {
+   "hash": "#/marketing/results",
+   "wait": "h2:text=Did it work",
+   "do": [
+    {
+     "hl": "h2:text=Did it work",
+     "block": "start"
+    }
+   ],
+   "say": "And the part most marketing skips. One customer in ten is held back from every send, so each message is measured by the extra sales it caused, against what it cost."
+  },
+  {
+   "hash": "#/marketing/loyalty",
+   "wait": "h2:text=draw",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "The two-hundred-dollar monthly draw and the free order for the top ten percent are picked automatically once the month's orders are loaded. You confirm the winner, or redraw."
+  },
+  {
+   "hash": "#/marketing/checks",
+   "wait": "h2:text=By staff member",
+   "do": [
+    {
+     "hl": "h2:text=By staff member",
+     "block": "start"
+    }
+   ],
+   "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has eight flagged orders and averages twenty-five percent off, against twenty-one for the store."
+  },
+  {
+   "hash": "#/upload",
+   "wait": "h2:text=My Clean POS exports",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "Getting the data in takes a few minutes on a Monday. Your admin drops last week's POS exports here. Anything that doesn't add up is stopped before it loads, and once a week is in, it's locked, so last month's figures can't quietly change."
+  },
+  {
+   "hash": "#/admin/reports",
+   "wait": "h2:text=Monday reports",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "Then the Monday emails go out on their own: one for each store manager, a marketing results email, and a labour email for the owner."
+  },
+  {
+   "hash": "#/group",
+   "wait": "h2:text=Stores",
+   "do": [
+    {
+     "top": true
+    }
+   ],
+   "say": "That's Hangr Ops. Every store, every customer and every wage dollar, checked each week, with the marketing that brings customers back. Built in Melbourne by people who run dry cleaners."
+  }
+ ]
+}
