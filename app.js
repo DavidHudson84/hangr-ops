@@ -984,7 +984,9 @@ async function loadFile(file, say, override = false) {
   const from = parseDate(dm[1]), to = parseDate(dm[2]);
   if (!from || !to) throw new Error(`Couldn't read the date range "${dm[0]}".`);
   const head = (grid[3] || []).map(h => String(h ?? '').trim().toLowerCase());
-  if (/coupons and discounts/i.test(title)) return loadDiscounts(wb, file, from, to, say, override);
+  // Coupons and Discounts: known by its title, or by its columns (the title row can carry the report name instead)
+  const isDiscounts = /coupons and discounts/i.test(title) || (!wb.SheetNames.includes('Flat') && head.includes('order') && (head.includes('$ discounts') || head.includes('discounts')) && !head.includes('service'));
+  if (isDiscounts) return loadDiscounts(wb, file, from, to, say, override);
   if (/discount/i.test(file.name)) throw new UploadStop([`This file is named as a discounts report, but it's a <b>${/customer orders/i.test(title) ? 'Customer Orders' : esc(title || 'different')}</b> export. In My Clean POS run the <b>Coupons and Discounts</b> report (Paid and Active ticked, grouped by Store, Discount and Order), export it as .xlsx and upload that. Nothing needs unlocking.`], [], []);
   const isCustOrders = head.includes('first order') || head.includes('last order');
   if (!isCustOrders && wb.SheetNames.includes('Flat') && head.includes('service') && head.includes('order')) return loadServiceOrders(wb, file, from, to, say, override);
@@ -1145,7 +1147,7 @@ async function loadDiscounts(wb, file, from, to, say, override) {
   const val = (r, c) => { const v = cell(r, c)?.v; return (typeof v === 'string' && v.trim() === '') ? null : v ?? null; };
   const hd = []; for (let c = 0; c <= range.e.c; c++) hd.push(String(val(3, c) ?? '').trim().toLowerCase());
   const ci = n => hd.indexOf(n);
-  const c = { order: ci('order'), disc: ci('$ discounts'), sales: ci('$ sales'), orders: ci('# order'), pieces: ci('# pieces'), start: ci('start date'), status: ci('status'), emp: ci('employee') };
+  const c = { order: ci('order'), disc: ci('$ discounts') >= 0 ? ci('$ discounts') : ci('discounts'), sales: ci('$ sales'), orders: ci('# order'), pieces: ci('# pieces'), start: ci('start date'), status: ci('status'), emp: ci('employee') };
   if (c.order < 0 || c.disc < 0 || c.sales < 0 || c.pieces < 0) throw new UploadStop(["This Coupons and Discounts file is missing some of the standard columns. Group it by <b>Store, Discount and Order</b>, export again and upload it without editing."], [], []);
   const hard = [], soft = [], warn = [];
   const grain = periodOf(from, to); periodChecks(hard, from, to, grain === 'day' ? null : grain, false);
