@@ -156,7 +156,7 @@ const LP_FEATURES = [
   ['Org chart and role cards', 'Every position, who holds it, the FTE the job needs against the hours you pay for, and what it costs each week.'],
   ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet.'],
   ['Figures you can trust', "Every weekly file is checked before it loads and locked once it's in, so last month's numbers never quietly change."],
-  ['Monday reports', 'An email for every store and one for the owner. Managers sign in and see their own store only, with two-factor on every login.']];
+  ['Monday reports', 'An email for every store and one for the owner. Each store login sees its own store only, with two-factor on every login.']];
 
 async function loginView(msg = '') {
   $('#hdr').hidden = true; document.body.classList.add('lp-on');
@@ -185,7 +185,7 @@ async function loginView(msg = '') {
     <div class="lp-copy">
       <div class="lp-eye">For dry cleaners and laundries, one store or ten</div>
       <h1>Your sales, customers and wages, checked every week and on one screen.</h1>
-      <p>Hangr runs it for you. Each week we take your POS and payroll figures, check them, load them and send the reports. You and your managers sign in whenever you like and see the numbers for your store, or every store.</p>
+      <p>Hangr runs it for you. Each week we take your POS and payroll figures, check them, load them and send the reports. You and your team sign in whenever you like and see the numbers for your store, or every store.</p>
       <p>It also sends the texts that bring lapsed customers back, and shows what each one earned.</p>
       <div class="row lp-cta"><button class="btn" id="lpWatch">Watch the 90-second tour</button><a class="btn ghost" href="demo/">Explore the demo</a></div>
     </div>
@@ -211,10 +211,10 @@ async function loginView(msg = '') {
     <li><b>Getting started, about two weeks.</b> We connect your payroll, take up to two years of sales and customer history from your POS, and set up your stores, positions and logins. Your first figures are on screen as soon as the history is loaded.</li>
     <li><b>Every Monday, a few minutes of your time.</b> Your admin downloads last week's sales and customer reports from the POS and sends them to us (we show them how, once). Where the POS can email them on a schedule, nobody has to do anything. Payroll comes straight across each morning.</li>
     <li><b>Checked before it loads.</b> We check every file against the weeks before it: whole week, every store, totals that add up. If something's off we sort it out with you before anything is loaded.</li>
-    <li><b>Results the same day.</b> Once the week is in, the screens update and the Monday emails go out: one for each store manager and one for the owner.</li>
+    <li><b>Results the same day.</b> Once the week is in, the screens update and the Monday emails go out: one for each store and one for the owner.</li>
     <li><b>During the week.</b> Offers you've approved and reminder texts go out inside the hours you set, capped at two a month per customer.</li></ol></section>
   <section class="lp-sys">
-    <div><h3>One store or many</h3><p>A single shop gets every screen for its own customers, sales and wages. With more than one, the group view puts them side by side, and each manager sees only their own store.</p></div>
+    <div><h3>One store or many</h3><p>A single shop gets every screen for its own customers, sales and wages. With more than one, the group view puts them side by side, and each store login sees only its own store.</p></div>
     <div><h3>Your POS</h3><p>My Clean POS today. We're adding other dry cleaning and laundry POS systems as clients need them, so tell us what you use.</p></div>
     <div><h3>Your payroll</h3><p>Employment Hero today, read-only: hours, rosters and wage cost, never bank or tax details. Other payroll and rostering systems are being added.</p></div>
   </section>
@@ -1232,7 +1232,7 @@ async function peopleCard(el, note = '') {
   const storeName = id => S.stores.find(s => s.id === id)?.name || '';
   const when = t => t ? new Date(t).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '<span class="mu">never</span>';
   const tf = x => x.two_factor ? '<span class="up">on</span>' : '<span class="dn">not yet</span>';
-  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'View only'], ['store_manager', 'Store manager'], ['va', 'Uploads only']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
+  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'Group manager / director (view only)'], ['store_manager', 'Store co-ordinator'], ['va', 'Uploads only']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <select data-rstore="${m.id}" ${m.role === 'store_manager' ? '' : 'hidden'}>${S.stores.filter(s => s.active).map(s => `<option value="${s.id}" ${s.id === m.store_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
   el.innerHTML = `<h2>People with access to ${esc(S.org.name)}</h2>
     <div class="scroll"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Two-factor</th><th>Last sign-in</th><th></th></tr>
@@ -1248,10 +1248,10 @@ async function peopleCard(el, note = '') {
     <div class="inv-form">
       <label>Full name<input id="iName" placeholder="e.g. Sam Musgrave" autocomplete="off"></label>
       <label>Email address<input id="iEmail" type="email" placeholder="name@business.com.au" autocomplete="off"></label>
-      <label>Access<select id="iRole"><option value="store_manager">Store manager (one store)</option><option value="va">Uploads only (VA)</option><option value="viewer">View only: sees everything, changes nothing (director, group manager, accountant)</option><option value="org_admin">Admin (everything)</option></select></label>
+      <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (one store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option></select></label>
       <label id="iStoreL">Store<select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
       <button class="btn" id="iGo">Send invite</button></div>
-    <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store managers see only their store. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
+    <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store co-ordinators see only their store. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
     <p id="iMsg">${note}</p>`;
   const say = (m, bad) => el.querySelector('#iMsg').innerHTML = bad ? `<span class="err">${esc(m)}</span>` : `<span class="up">${esc(m)}</span>`;
   const run = async (body, confirmMsg) => { if (confirmMsg && !confirm(confirmMsg)) return; try { const r = await peopleCall(body); peopleCard(el, `<span class="up">${esc(r.message || 'Done.')}</span>`); } catch (e) { say(e.message, true); } };
@@ -1341,7 +1341,7 @@ async function locksCard(el, kind = 'sales') {
     if (error) alert(error.message); else locksCard(el, kind);
   });
 }
-const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store manager', va: 'Uploads only', viewer: 'View only (everything)', platform: 'Owner' }[r] || r);
+const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store co-ordinator', va: 'Uploads only', viewer: 'Group manager / director (view only)', platform: 'Owner' }[r] || r);
 
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') loginView(); });
 boot();
