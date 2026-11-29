@@ -459,6 +459,7 @@
 
       account_health: () => memo('acc', accountHealth),
 
+      forecast_accuracy: () => [],
       store_labour_totals: (a) => { const m = new Map();
         for (const r of T.v_labour_week) if (r.store_id === a.p_store && r.section !== 'alterations' && r.week_end >= a.p_from && r.week_end <= a.p_to) { const o = m.get(r.week_end) || { week_end: r.week_end, cost: 0, hours: 0 }; o.cost += +r.cost; o.hours += +r.hours; m.set(r.week_end, o); }
         return [...m.values()].sort((x, y) => x.week_end < y.week_end ? -1 : 1); },

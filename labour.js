@@ -336,16 +336,37 @@ async function lbRoster(el, wkSel) {
     <tr><th>Store</th><th>Forecast retail sales ex GST</th><th>Rostered (EH)</th><th>Worked, avg 4 wks</th><th>Affordable at ${T.store_wage_pct ?? 25}%</th><th>Roster over (+) / under</th><th>$ a week</th></tr>
     ${stores.map(r => { const base = r.rostered ?? r.h4; return `<tr><td>${esc(r.name)}${r.salaried ? `<div class="note">after ${money(r.salaried)} a week of salaried cost</div>` : ''}</td><td>${money(r.sales_fc)}</td><td>${r.rostered != null ? hrs(r.rostered) : '<span class="mu">not rostered yet</span>'}</td><td>${hrs(r.h4)}</td><td><b>${hrs(r.affordable)}</b></td><td>${diff(+base, +r.affordable)}</td><td>${r.cph ? money((base - r.affordable) * r.cph) : '–'}</td></tr>`; }).join('')}
   </table></div><p class="note">Where the week isn't rostered yet, the comparison uses the 4-week average worked. Stores need minimum cover to open, so treat "under" as room, not a target. Hours here are clocked hours; salaried pay is taken off the budget first.</p></div>
+  <div class="card" id="fcAcc"><h2>How good is the forecast</h2><p class="note">Loading…</p></div>
   <div class="card"><h2>Standards</h2><div class="row">
     ${Object.keys(T).sort().map(k => `<div><label>${esc(k.replace('pph_normal_', 'Normal pieces/hr: ').replace('pph_target_', 'Target pieces/hr: ').replace('store_wage_pct', 'Store wage % target').replace('plant_wage_pct', 'Plant wage % target').replace('dry_cleaning', 'dry cleaning').replace('wash_fold', 'wash & fold'))}</label><input data-tg="${k}" type="number" step="0.1" value="${T[k]}" style="width:110px"></div>`).join('')}
     <button class="btn ghost" id="tgSave" style="align-self:flex-end">Save standards</button><span id="tgMsg" class="note" style="align-self:flex-end"></span></div></div>`;
   $('#rwk').onchange = () => { location.hash = '#/labour/roster/' + $('#rwk').value; };
+  lbForecastAcc($('#fcAcc'));
   $('#tgSave').onclick = async () => {
     const rows = [...el.querySelectorAll('[data-tg]')].map(i => ({ org_id: S.org.id, key: i.dataset.tg, value: +i.value, updated_at: new Date().toISOString() }));
     const { error } = await sb.from('roster_targets').upsert(rows);
     $('#tgMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : 'Saved.';
     if (!error) lbRoster(el, wk);
   };
+}
+
+/* ---------- forecast accuracy: every week each method's prediction is logged, then checked once the week loads ---------- */
+const FC_METHODS = { last_week: 'Last week', last_4_weeks: 'Last 4 weeks', same_week_ly: 'Same week last year', ly_x_trend: 'Last year × trend (used here)', blend: 'Blend: trend and last 4 weeks' };
+const FC_SERIES = { retail_total: 'All stores, retail', pcs_shirts: 'Plant: shirts (pieces)', pcs_dry_cleaning: 'Plant: dry cleaning (pieces)', pcs_wash_fold: 'Plant: wash & fold (pieces)' };
+async function lbForecastAcc(el) {
+  if (!el) return;
+  const { data, error } = await sb.rpc('forecast_accuracy', { p_org: S.org.id, p_weeks: 52 });
+  if (error || !data?.length) { el.innerHTML = `<h2>How good is the forecast</h2><p class="note">${error ? esc(error.message) : 'No weeks checked yet.'}</p>`; return; }
+  const by = {}; for (const r of data) (by[r.series] ||= []).push(r);
+  const order = ['retail_total', 'pcs_shirts', 'pcs_dry_cleaning', 'pcs_wash_fold', ...Object.keys(by).filter(k => !FC_SERIES[k]).sort()];
+  const sName = k => FC_SERIES[k] || esc(S.stores.find(x => x.code === k)?.name || k);
+  const rows = order.filter(k => by[k]).map(k => {
+    const ms = by[k], used = ms.find(m => m.method === 'ly_x_trend'), best = [...ms].sort((a, b) => a.avg_miss_pct - b.avg_miss_pct)[0];
+    return `<tr><td>${sName(k)}</td><td>${used ? used.avg_miss_pct + '%' : '–'}</td><td>${used ? used.within_10_pct + '%' : '–'}</td><td>${used ? (used.bias_pct > 0 ? '+' : '') + used.bias_pct + '%' : '–'}</td>
+      <td>${esc(FC_METHODS[best.method] || best.method)}</td><td>${best.avg_miss_pct}%</td><td>${best.weeks}${best.live_weeks ? ` <span class="note">(${best.live_weeks} live)</span>` : ''}</td></tr>`; }).join('');
+  el.innerHTML = `<h2>How good is the forecast <small>each week's prediction against what actually came in, last 52 weeks</small></h2><div class="scroll"><table>
+    <tr><th></th><th>Average miss</th><th>Weeks within 10%</th><th>Leans high (+) / low</th><th>Best method</th><th>Its miss</th><th>Weeks checked</th></tr>${rows}</table></div>
+    <p class="note">The first three figures are for the method this screen uses: the same week last year, adjusted by the last 12 weeks against the same 12 a year earlier. Weeks up to 22 Nov 2026 were worked out afterwards from history, using only the weeks before each one. From then on each forecast is logged every morning before its week's figures arrive, so the "live" count grows week by week.</p>`;
 }
 
 /* ---------- week detail: who worked, where, hours by day and cost (opens in a new tab) ---------- */
