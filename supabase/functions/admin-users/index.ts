@@ -66,6 +66,24 @@ Deno.serve(async req => {
       return json({ ok: true, message: `Invite emailed to ${email}.` });
     }
 
+    if (p.action === 'add_store') {  // a store co-ordinator who covers more than one store: one access row per store
+      if (!p.store_id) return json({ error: 'Pick the store.' }, 400);
+      const { data: st } = await svc.from('stores').select('name').eq('id', p.store_id).eq('org_id', org).maybeSingle();
+      if (!st) return json({ error: 'That store isn’t in this business.' }, 400);
+      const existing = (await allUsers(svc)).find((x: R) => String(x.email).toLowerCase() === email);
+      const { data: mem } = existing ? await svc.from('memberships').select('*').eq('org_id', org).eq('user_id', existing.id) : { data: [] };
+      if ((mem || []).length) {
+        if ((mem || []).some((m: R) => m.store_id === p.store_id)) return json({ ok: true, message: `${email} already has ${st.name}.` });
+        const { error } = await svc.from('memberships').insert({ user_id: existing.id, org_id: org, role: 'store_manager', store_id: p.store_id, full_name: p.full_name || mem![0].full_name });
+        return error ? json({ error: error.message }, 400) : json({ ok: true, message: `${email} can now see ${st.name} too.` });
+      }
+      const { data: inv } = await svc.from('invites').select('*').eq('org_id', org).ilike('email', email).is('used_at', null);
+      if (!(inv || []).length) return json({ error: 'Invite them first, then add the extra store.' }, 400);
+      if ((inv || []).some((i: R) => i.store_id === p.store_id)) return json({ ok: true, message: `${email} already has ${st.name}.` });
+      const { error } = await svc.from('invites').insert({ org_id: org, email, role: 'store_manager', full_name: p.full_name || inv![0].full_name, store_id: p.store_id });
+      return error ? json({ error: error.message }, 400) : json({ ok: true, message: `${st.name} added. ${email} will see it once they set up their login.` });
+    }
+
     if (p.action === 'resend') {
       const existing = (await allUsers(svc)).find((x: R) => String(x.email).toLowerCase() === email);
       if (existing?.email_confirmed_at) {
@@ -96,7 +114,7 @@ Deno.serve(async req => {
 
     if (p.action === 'reset_2fa') {
       if (!owner) return json({ error: 'Only David can reset someone’s two-factor.' }, 403);
-      const { data: mem } = await svc.from('memberships').select('user_id').eq('org_id', org).eq('user_id', p.user_id).maybeSingle();
+      const { data: mem } = await svc.from('memberships').select('user_id').eq('org_id', org).eq('user_id', p.user_id).limit(1).maybeSingle();  // someone covering two stores has two rows
       if (!mem) return json({ error: 'That person isn’t in this business.' }, 400);
       const { data: f, error } = await svc.auth.admin.mfa.listFactors({ userId: p.user_id }); if (error) throw error;
       for (const x of f.factors || []) await svc.auth.admin.mfa.deleteFactor({ id: x.id, userId: p.user_id });

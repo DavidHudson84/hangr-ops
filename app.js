@@ -600,6 +600,23 @@ async function customersSummaryCard(storeIds, perStore) {
 }
 
 /* ---------- store ---------- */
+function repairsCard(rep) {
+  const wks = (rep?.weeks || []).filter(w => +w.sales || +w.cost);
+  if (!wks.length) return '';
+  const both = wks.filter(w => +w.sales && +w.cost), T = both.reduce((a, w) => ({ s: a.s + +w.sales, c: a.c + +w.cost, h: a.h + +(w.hours || 0), p: a.p + +(w.pieces || 0) }), { s: 0, c: 0, h: 0, p: 0 });
+  const n = both.length || 1, bs = rep.by_store || [], bsT = bs.reduce((a, r) => a + +r.sales, 0);
+  return `<div class="card"><h2>Repairs, all stores <small>repair sales taken in at every store against the repairs team's wages, ex GST</small></h2>
+    <div class="tiles" style="margin-bottom:12px">
+      <div class="tile"><div class="l">Repair sales a week</div><div class="v">${money(T.s / n)}</div><div class="d mu">${num(T.p / n)} pieces, ${both.length}-week average</div></div>
+      <div class="tile"><div class="l">Repair wages a week</div><div class="v">${money(T.c / n)}</div><div class="d mu">${num(T.h / n)} hours</div></div>
+      <div class="tile"><div class="l">Repairs wage %</div><div class="v">${T.s ? (T.c / T.s * 100).toFixed(1) + '%' : '–'}</div><div class="d mu">${T.h ? money(T.s / T.h) + ' of sales per hour' : ''}</div></div>
+    </div>
+    <div class="grid split"><div class="scroll"><table><tr><th>Week ending</th><th>Repair sales</th><th>Pieces</th><th>Hours</th><th>Wages</th><th>Wage %</th></tr>
+      ${wks.slice().reverse().map(w => `<tr><td>${fmtD(w.week_end)}</td><td>${+w.sales ? money(+w.sales) : '<span class="mu">not loaded</span>'}</td><td>${num(+(w.pieces || 0))}</td><td>${num(+(w.hours || 0))}</td><td>${money(+(w.cost || 0))}</td><td>${+w.sales && +w.cost ? (w.cost / w.sales * 100).toFixed(1) + '%' : '–'}</td></tr>`).join('')}</table></div>
+    <div class="scroll"><table><tr><th>Store taking the work in</th><th>Repair sales</th><th>Share</th></tr>
+      ${bs.map(r => `<tr><td>${esc(r.store)}</td><td>${money(+r.sales / n)} <span class="note">a week</span></td><td>${bsT ? (r.sales / bsT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('')}</table></div></div>
+    <p class="note">Repairs and Mending sales from every store that sends its repairs here (Shoe Repairs goes to a cobbler and isn't included). Wages are the repairs team's payroll totals, so no names or pay rates are shown. Repairs are kept out of the counter wage % above.</p></div>`;
+}
 async function storeView(code, weekSel) {
   const store = S.stores.find(s => s.code === code);
   if (!store || !myStores().includes(store)) { app.innerHTML = '<div class="card">This store isn\'t available to your login.</div>'; return; }
@@ -618,6 +635,8 @@ async function storeView(code, weekSel) {
     sb.from('commentary').select('*').eq('store_id', store.id).eq('week_end', wk).maybeSingle(),
     // weekly totals only (cost, hours): a store manager never sees who worked or what anyone is paid
     sb.rpc('store_labour_totals', { p_store: store.id, p_from: addDays(wk, -77), p_to: wk })]);
+  // the repairs team works from this store (Seddon): group repair sales against repair wages, totals only
+  const rep = store.repairs_hub ? (await sb.rpc('repairs_totals', { p_store: store.id, p_from: addDays(wk, -77), p_to: wk })).data : null;
   const labW = new Map(), labH = new Map(); for (const r of lab.data || []) { labW.set(r.week_end, +(r.cost || 0)); labH.set(r.week_end, +(r.hours || 0)); }
   const kidIds = S.stores.filter(x => x.labour_parent_id === store.id).map(x => x.id);
   const noLab = new Set(S.services.filter(x => x.labour_exclude).map(x => x.name));
@@ -654,6 +673,7 @@ async function storeView(code, weekSel) {
     ${ser.filter(w => labW.has(w.week_end)).slice(-12).reverse().map(w => { const ex = (w.retail + kidR(w.week_end)) / 1.1, l = labW.get(w.week_end);
       return `<tr><td>${fmtD(w.week_end)}</td><td>${money(ex)}</td><td>${num(labH.get(w.week_end))}</td><td>${money(l)}</td><td>${ex ? (l / ex * 100).toFixed(1) + '%' : '–'}</td></tr>`; }).join('')}
   </table></div></div>` : ''}
+  ${repairsCard(rep)}
   <div class="card" style="margin-top:14px"><h2>Retail sales by week</h2>${barChart(withRolling(ser.slice(-52), 'retail'), 'retail', 'avg')}</div>
   ${await aovCard(ser, wk, [store.id])}
   <div class="grid split">
@@ -1238,24 +1258,27 @@ async function peopleCard(el, note = '') {
   const tf = x => x.two_factor ? '<span class="up">on</span>' : '<span class="dn">not yet</span>';
   const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'Group manager / director (view only)'], ['store_manager', 'Store co-ordinator'], ['va', 'Uploads only']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <select data-rstore="${m.id}" ${m.role === 'store_manager' ? '' : 'hidden'}>${S.stores.filter(s => s.active).map(s => `<option value="${s.id}" ${s.id === m.store_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
+  const held = em => new Set([...d.members, ...d.invites].filter(x => (x.email || '').toLowerCase() === (em || '').toLowerCase()).map(x => x.store_id).filter(Boolean));
+  const addStore = x => { if (x.role !== 'store_manager') return ''; const h = held(x.email), opts = S.stores.filter(s => s.active && !h.has(s.id));
+    return opts.length ? ` <select data-addst="${esc(x.email || '')}" data-addnm="${esc(x.full_name || '')}" title="Give them another store as well"><option value="">+ add a store</option>${opts.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>` : ''; };
   el.innerHTML = `<h2>People with access to ${esc(S.org.name)}</h2>
     <div class="scroll"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Two-factor</th><th>Last sign-in</th><th></th></tr>
     ${d.owners.map(o => `<tr><td>Owner</td><td>${esc(o.email || '')}</td><td>Owner (every business)</td><td>${tf(o)}</td><td>${when(o.last_sign_in)}</td><td></td></tr>`).join('')}
     ${d.members.map(m => `<tr><td>${esc(m.full_name || '')}</td><td>${esc(m.email || '')}</td><td>${roleSel(m)}</td><td>${tf(m)}</td><td>${when(m.last_sign_in)}</td>
-      <td style="white-space:nowrap"><button class="btn ghost" data-reset="${esc(m.email || '')}">Reset password</button>
+      <td style="white-space:nowrap">${addStore(m)} <button class="btn ghost" data-reset="${esc(m.email || '')}">Reset password</button>
       ${d.can_reset_2fa && m.two_factor ? `<button class="btn ghost" data-r2fa="${m.user_id}">Reset two-factor</button>` : ''}
       <button class="btn ghost" data-rm="${m.id}">Remove</button></td></tr>`).join('')}
     ${d.invites.map(i => `<tr><td>${esc(i.full_name || '')}</td><td>${esc(i.email)}</td><td>${roleName(i.role)}${i.store_id ? ' · ' + esc(storeName(i.store_id)) : ''}</td><td class="mu">–</td><td class="mu">invited, not set up yet</td>
-      <td style="white-space:nowrap"><button class="btn ghost" data-resend="${esc(i.email)}">Send invite again</button> <button class="btn ghost" data-rminv="${i.id}">Cancel</button></td></tr>`).join('')}
+      <td style="white-space:nowrap">${addStore(i)} <button class="btn ghost" data-resend="${esc(i.email)}">Send invite again</button> <button class="btn ghost" data-rminv="${i.id}">Cancel</button></td></tr>`).join('')}
     </table></div>
     <h3 style="margin-top:14px">Invite someone</h3>
     <div class="inv-form">
       <label>Full name<input id="iName" placeholder="e.g. Sam Musgrave" autocomplete="off"></label>
       <label>Email address<input id="iEmail" type="email" placeholder="name@business.com.au" autocomplete="off"></label>
-      <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (one store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option></select></label>
+      <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (their store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option></select></label>
       <label id="iStoreL">Store<select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
       <button class="btn" id="iGo">Send invite</button></div>
-    <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store co-ordinators see only their store. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
+    <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store co-ordinators see only their store; to give someone a second store (say Route as well), use "+ add a store" on their row. Each store shows as its own row and can be removed on its own. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
     <p id="iMsg">${note}</p>`;
   const say = (m, bad) => el.querySelector('#iMsg').innerHTML = bad ? `<span class="err">${esc(m)}</span>` : `<span class="up">${esc(m)}</span>`;
   const run = async (body, confirmMsg) => { if (confirmMsg && !confirm(confirmMsg)) return; try { const r = await peopleCall(body); peopleCard(el, `<span class="up">${esc(r.message || 'Done.')}</span>`); } catch (e) { say(e.message, true); } };
@@ -1272,6 +1295,7 @@ async function peopleCard(el, note = '') {
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => run({ action: 'remove', membership_id: b.dataset.rm }, 'Remove this person\'s access?'));
   el.querySelectorAll('[data-rminv]').forEach(b => b.onclick = () => run({ action: 'remove', invite_id: b.dataset.rminv }, 'Cancel this invite?'));
   el.querySelectorAll('[data-resend]').forEach(b => b.onclick = () => run({ action: 'resend', email: b.dataset.resend }));
+  el.querySelectorAll('[data-addst]').forEach(x => x.onchange = () => x.value && run({ action: 'add_store', email: x.dataset.addst, full_name: x.dataset.addnm, store_id: x.value }));
 }
 
 /* ---------- Monday store reports: who gets which store, and when ---------- */
