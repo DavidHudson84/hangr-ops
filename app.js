@@ -4,6 +4,13 @@ const SB_URL = 'https://pswvmkrtnantiwjoexyq.supabase.co';
 const SB_KEY = 'sb_publishable_ssdzvsceXUe5nQOIWiTUTA_Gs8QfWdL';
 const sb = supabase.createClient(SB_URL, SB_KEY);
 
+// ops.hangr.au/<business>: 404.html sends it here as ?login=<business>; keep the short address in the bar
+const LOGIN_SLUG = (() => {
+  const q = new URLSearchParams(location.search), v = (q.get('login') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (v && [...q.keys()].length === 1) history.replaceState(null, '', '/' + v + location.hash);
+  return v || (/^\/([a-z0-9-]{2,40})\/?$/i.exec(location.pathname)?.[1] || '').toLowerCase();
+})();
+let LOGIN_ORG = null;
 const S = { user: null, platform: false, mems: [], orgs: [], org: null, stores: [], services: [], cache: {} };
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
@@ -58,7 +65,7 @@ async function boot() {
     return;
   }
   const saved = localStorageGet('hangr_org');
-  await setOrg(S.orgs.find(o => o.id === saved) || S.orgs[0]);
+  await setOrg((LOGIN_SLUG && S.orgs.find(o => (o.slug || '').toLowerCase() === LOGIN_SLUG)) || S.orgs.find(o => o.id === saved) || S.orgs[0]);
   $('#hdr').hidden = false; $('#who').textContent = S.user.email;
   window.addEventListener('hashchange', route); route();
 }
@@ -149,8 +156,26 @@ const LP_FEATURES = [
   ['Figures you can trust', "Every weekly file is checked before it loads and locked once it's in, so last month's numbers never quietly change."],
   ['Monday reports', 'An email for every store and one for the owner. Managers sign in and see their own store only, with two-factor on every login.']];
 
-function loginView(msg = '') {
+async function loginView(msg = '') {
   $('#hdr').hidden = true; document.body.classList.add('lp-on');
+  if (LOGIN_SLUG && !LOGIN_ORG) { const { data } = await sb.rpc('org_login_info', { p_slug: LOGIN_SLUG }); LOGIN_ORG = data?.[0] || false; }
+  const mark = `<svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg>`;
+  if (LOGIN_ORG) {
+    app.innerHTML = `<div class="lp lp-biz">
+  <header class="lp-top"><span class="brand">${mark}<b>Hangr<i>.</i><span>Ops</span></b></span></header>
+  <div class="card login" id="signin">
+    <div class="lp-eye">Sign in</div><h2 class="biz">${esc(LOGIN_ORG.name)}</h2>
+    <form id="lf">
+      <label>Email</label><input id="em" type="email" autocomplete="username" required>
+      <label>Password</label><input id="pw" type="password" autocomplete="current-password" required minlength="8">
+      <div class="row" style="margin-top:14px"><button class="btn">Sign in</button>
+      <button class="btn ghost" type="button" id="fp">Forgot password?</button></div>
+      <p class="note">New here? Ask your manager for an invite: it arrives by email.</p>
+      <p class="note" id="lm">${esc(msg)}</p>
+    </form></div>
+  <footer class="lp-foot">Hangr Ops, run for ${esc(LOGIN_ORG.name)} by Hangr. <a href="/">About Hangr Ops</a></footer></div>`;
+    return wireLogin();
+  }
   app.innerHTML = `<div class="lp">
   <header class="lp-top"><span class="brand"><svg viewBox="30 30 420 420" aria-hidden="true"><rect x="30" y="30" width="420" height="420" rx="56" fill="#16202E"/><g fill="none" stroke="#B0894F" stroke-width="36"><path d="M82 322V267a35 35 0 0 1 70 0V400"/><path d="M202 262V197a35 35 0 0 1 70 0V400"/><path d="M323 192V133a37 37 0 0 1 74 0V400"/></g></svg><b>Hangr<i>.</i><span>Ops</span></b></span><span class="sp"></span>
     <a class="lp-link" href="demo/">Try the demo</a><button class="btn" id="lpSign">Sign in</button></header>
@@ -174,10 +199,10 @@ function loginView(msg = '') {
     </form></div>
   </section>
   <section class="lp-video" id="lpVideo">
-    <video id="lpv1" controls playsinline preload="metadata" poster="video/hangr-ops-intro.jpg"><source src="video/hangr-ops-intro.mp4" type="video/mp4"></video>
+    <video id="lpv1" controls playsinline preload="metadata" poster="video/hangr-ops-intro.jpg?v=2"><source src="video/hangr-ops-intro.mp4?v=2" type="video/mp4"></video>
     <div class="lp-vrow"><p class="note">Every figure in the videos and the demo belongs to Main St Dry Cleaners, a made-up three-store business in Bendigo. No real customer or business data is shown.</p>
       <button class="btn ghost" id="lpFull">Watch the full walk-through</button></div>
-    <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg" hidden><source src="video/hangr-ops-walkthrough.mp4" type="video/mp4"></video>
+    <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg?v=2" hidden><source src="video/hangr-ops-walkthrough.mp4?v=2" type="video/mp4"></video>
   </section>
   <section class="lp-feat">${LP_FEATURES.map(([h, b]) => `<div><h3>${esc(h)}</h3><p>${esc(b)}</p></div>`).join('')}</section>
   <section class="lp-week"><h2>How it works</h2><p class="lp-sub">You don't set anything up or run anything yourself. Hangr does the work; you get the answers.</p><ol>
@@ -194,10 +219,13 @@ function loginView(msg = '') {
   <section class="lp-cta2"><a class="btn" href="demo/">Explore the demo</a><span class="note">Made-up data for a three-store business, so you can click through every screen.</span></section>
   <footer class="lp-foot">Hangr Ops is built in Melbourne by Hangr, by people who have run dry cleaners for three generations.</footer>
   </div>`;
+  return wireLogin();
+}
+function wireLogin() {
   const toSign = () => { $('#signin').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => $('#em').focus(), 350); };
-  $('#lpSign').onclick = toSign;
-  $('#lpWatch').onclick = () => { $('#lpVideo').scrollIntoView({ behavior: 'smooth', block: 'start' }); const v = $('#lpv1'); v.play().catch(() => { }); };
-  $('#lpFull').onclick = () => { const v = $('#lpv2'); $('#lpv1').pause(); v.hidden = false; v.scrollIntoView({ behavior: 'smooth', block: 'center' }); v.play().catch(() => { }); };
+  if ($('#lpSign')) $('#lpSign').onclick = toSign;
+  if ($('#lpWatch')) $('#lpWatch').onclick = () => { $('#lpVideo').scrollIntoView({ behavior: 'smooth', block: 'start' }); const v = $('#lpv1'); v.play().catch(() => { }); };
+  if ($('#lpFull')) $('#lpFull').onclick = () => { const v = $('#lpv2'); $('#lpv1').pause(); v.hidden = false; v.scrollIntoView({ behavior: 'smooth', block: 'center' }); v.play().catch(() => { }); };
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
@@ -271,7 +299,7 @@ async function mfaChallengeView() {
     boot();
   };
 }
-async function signOut() { await sb.auth.signOut(); location.hash = ''; location.reload(); }
+async function signOut() { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; location.reload(); }
 $('#outBtn').onclick = signOut;
 
 /* ---------- data ---------- */

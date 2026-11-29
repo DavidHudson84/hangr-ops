@@ -1,0 +1,10 @@
+<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hangr Ops</title>
+<script>
+// ops.hangr.au/<business> is that business's own sign-in page: hand it to the app as ?login=<business>
+(function () {
+  var seg = location.pathname.split('/').filter(Boolean);
+  if (seg.length === 1 && /^[a-z0-9-]{2,40}$/i.test(seg[0])) location.replace('/?login=' + encodeURIComponent(seg[0].toLowerCase()) + location.hash);
+})();
+</script>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#F4F0E7;color:#16202E;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#16202E}</style></head>
+<body><p>That page isn't here. <a href="/">Go to Hangr Ops</a></p></body></html>
