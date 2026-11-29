@@ -872,7 +872,11 @@ async function uploadGate(kind, grain, from, to, f, override) {
     const { data: ck, error } = await sb.rpc('upload_check', { p_org: S.org.id, p_kind: kind, p_grain: grain, p_from: from, p_to: to });
     if (error) throw error;
     const inFile = new Set(f.stores.keys()), when = periodName(grain, to);
-    const missing = (ck.expected || []).filter(n => !inFile.has(n));
+    // closed stores (Admin > Stores, Active = No) aren't expected and aren't compared with their old weeks
+    const closed = new Set(S.stores.filter(s => !s.active).map(s => s.name));
+    const missing = (ck.expected || []).filter(n => !inFile.has(n) && !closed.has(n));
+    const tail = [...f.stores.keys()].filter(n => closed.has(n));
+    if (tail.length && kind !== 'orders') warn.push(`${tail.map(esc).join(', ')} ${tail.length === 1 ? 'is' : 'are'} marked closed, so ${tail.length === 1 ? 'its' : 'their'} last sales load without the usual checks.`);
     if (missing.length) soft.push(`<b>${missing.map(esc).join(', ')}</b> ${missing.length === 1 ? "isn't" : "aren't"} in this file, but traded in the weeks before. Check every store is selected on the filter screen and export again. If a store has closed, tell David.`);
     const ex = new Map((ck.existing || []).map(e => [e.store, e]));
     if (kind === 'discounts') {
@@ -891,7 +895,7 @@ async function uploadGate(kind, grain, from, to, f, override) {
         if (off.length) warn.push(`David unlocked ${when}. This file replaces: ${off.map(([n, v]) => `${esc(n)} ${money(ex.get(n).sales)} → ${money(v.sales)}`).join(', ')}.`);
       }
       const hist = new Map((ck.history || []).map(h => [h.store, h])), lim = grain === 'month' ? 40 : 50, need = grain === 'month' ? 2 : 3;
-      const swing = [...f.stores].filter(([n, v]) => { const h = hist.get(n); return h && h.periods >= need && h.avg >= 500 && Math.abs(pctOff(v.sales, h.avg)) > lim; });
+      const swing = [...f.stores].filter(([n, v]) => { const h = hist.get(n); return !closed.has(n) && h && h.periods >= need && h.avg >= 500 && Math.abs(pctOff(v.sales, h.avg)) > lim; });
       if (swing.length) soft.push(`${swing.map(([n, v]) => { const h = hist.get(n), p = pctOff(v.sales, h.avg); return `<b>${esc(n)}</b> is ${Math.abs(p)}% ${p > 0 ? 'up on' : 'down on'} its average for the ${grain === 'month' ? 'previous months' : 'last 4 weeks'} (${money(v.sales)} against ${money(h.avg)})`; }).join('; ')}. Check the dates and the store selection. If the file is right, send David a screenshot so he can approve it.`);
       if (f.discCol && f.stores.size && [...f.stores.values()].every(v => !v.discounts)) soft.push('Every store shows $0 discounts. Check <b>Include discounts</b> is ticked on the filter screen and export again.');
     } else {
