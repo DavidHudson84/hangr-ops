@@ -55,6 +55,8 @@ async function boot() {
   if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') return mfaChallengeView();
   if (setting) return setPasswordView();
   if (needMfa && aal?.currentLevel !== 'aal2') return mfaEnrolView();
+  // the code counts for 7 days on each device, then it's asked for again
+  if (aal?.currentLevel === 'aal2') { const { data: fresh } = await sb.rpc('mfa_fresh'); if (fresh === false) return mfaChallengeView(true); }
   const [pa, mem, orgs] = await Promise.all([
     sb.from('platform_admins').select('user_id').eq('user_id', S.user.id),
     sb.from('memberships').select('*').eq('user_id', S.user.id),
@@ -282,12 +284,12 @@ async function mfaEnrolView() {
     boot();
   };
 }
-async function mfaChallengeView() {
+async function mfaChallengeView(weekly) {
   $('#hdr').hidden = true;
   const { data: f } = await sb.auth.mfa.listFactors();
   const factor = (f?.totp || []).find(x => x.status === 'verified');
   if (!factor) return mfaEnrolView();
-  app.innerHTML = `<div class="card login"><h2>Enter your code</h2><p class="note">The 6-digit code from your authenticator app for Hangr Ops.</p>
+  app.innerHTML = `<div class="card login"><h2>Enter your code</h2><p class="note">${weekly ? "It's been a week since this device last asked. " : ''}The 6-digit code from your authenticator app for Hangr Ops.</p>
     <form id="mf"><input id="mc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required style="font-size:20px;letter-spacing:4px;width:140px">
     <button class="btn" style="margin-left:8px">Continue</button></form><p class="note" id="mm"></p>
     <p class="note">Lost your phone? Ask David to reset your two-factor. · <a href="#" onclick="signOut();return false">Sign out</a></p></div>`;
@@ -296,6 +298,7 @@ async function mfaChallengeView() {
     e.preventDefault();
     const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: factor.id, code: $('#mc').value.trim() });
     if (error) return $('#mm').innerHTML = `<span class="err">${esc(error.message.includes('Invalid') ? 'That code didn\'t match. Codes change every 30 seconds: try the current one.' : error.message)}</span>`;
+    if (weekly) { const { data: fresh } = await sb.rpc('mfa_fresh'); if (fresh === false) { await sb.auth.signOut({ scope: 'local' }); location.reload(); return; } }
     boot();
   };
 }
