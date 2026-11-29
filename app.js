@@ -27,8 +27,11 @@ async function all(q) { // page past PostgREST's 1000-row cap
 
 /* ---------- roles ---------- */
 const memFor = org => S.mems.filter(m => m.org_id === org);
-const isAdmin = () => S.platform || memFor(S.org?.id).some(m => m.role === 'org_admin');
-const canUpload = () => isAdmin() || memFor(S.org?.id).some(m => m.role === 'va');
+// isAdmin = sees every store and the admin screens (admins, and read-only viewers); canEdit = may change things
+const canEdit = () => S.platform || memFor(S.org?.id).some(m => m.role === 'org_admin');
+const isViewer = () => !canEdit() && memFor(S.org?.id).some(m => m.role === 'viewer');
+const isAdmin = () => canEdit() || isViewer();
+const canUpload = () => canEdit() || memFor(S.org?.id).some(m => m.role === 'va');
 const myStores = () => isAdmin() ? S.stores : S.stores.filter(s => memFor(S.org?.id).some(m => m.store_id === s.id));
 
 /* ---------- auth ---------- */
@@ -103,10 +106,11 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
-  if (isAdmin()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
+  if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
 }
 function buildNav() {
+  document.body.classList.toggle('ro', isViewer());
   S.nav = navModel();
   $('#nav').innerHTML = S.nav.map((x, i) => `<div class="sec" data-sec="${i}"><a href="${x.href}">${ico(x.key)}<span>${esc(x.label)}</span></a>
     ${x.kids ? `<div class="kids">${x.kids.map(g => `${g.grp ? `<div class="grp">${esc(g.grp)}</div>` : ''}${g.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}`).join('')}</div>` : ''}</div>`).join('');
@@ -136,14 +140,14 @@ $('#scrim').onclick = () => document.body.classList.remove('navopen');
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) document.body.classList.remove('navopen'); });
 
 const LP_FEATURES = [
-  ['Sales by store', 'Last week, the 12-week average and the same week last year, by service, for every store and the group. Retail and commercial work are kept apart.'],
+  ['Sales by store', 'Last week, the 12-week average and the same week last year, by service. One shop or several, with a group view once you have more than one. Retail and commercial work are kept apart.'],
   ['Customers', "Who's new, who's drifting and who has only been in once. Full lists you can sort, open and download."],
   ['Marketing that shows its return', 'Six offers a year plus welcome, lapsing and win-back texts. A 10% hold-back group shows the extra sales each text caused, against what it cost.'],
-  ['Labour and rostering', 'Wage % by plant section and by store, pieces per labour hour, and a roster plan built from the forecast for the week ahead.'],
+  ['Labour and rostering', 'Wage % for each store, and by section if you run a plant: pieces per labour hour, and a roster plan built from the forecast for the week ahead.'],
   ['Org chart and role cards', 'Every position, who holds it, the FTE the job needs against the hours you pay for, and what it costs each week.'],
   ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet.'],
-  ['Uploads that check themselves', "Weekly POS files are checked before they load and locked once they're in, so last month's figures never quietly change."],
-  ['Monday reports', 'An email for every store and a labour email for the owner. Store managers sign in and see their own store only, with two-factor on every login.']];
+  ['Figures you can trust', "Every weekly file is checked before it loads and locked once it's in, so last month's numbers never quietly change."],
+  ['Monday reports', 'An email for every store and one for the owner. Managers sign in and see their own store only, with two-factor on every login.']];
 
 function loginView(msg = '') {
   $('#hdr').hidden = true; document.body.classList.add('lp-on');
@@ -152,9 +156,10 @@ function loginView(msg = '') {
     <a class="lp-link" href="demo/">Try the demo</a><button class="btn" id="lpSign">Sign in</button></header>
   <section class="lp-hero">
     <div class="lp-copy">
-      <div class="lp-eye">For dry cleaners and laundries</div>
-      <h1>Know how every store did last week, before Monday's first coffee.</h1>
-      <p>Hangr Ops reads your POS exports and payroll and shows sales, customers and wages for each store on one screen. It also sends the texts that bring lapsed customers back, and tells you what each one earned.</p>
+      <div class="lp-eye">For dry cleaners and laundries, one store or ten</div>
+      <h1>Your sales, customers and wages, checked every week and on one screen.</h1>
+      <p>Hangr runs it for you. Each week we take your POS and payroll figures, check them, load them and send the reports. You and your managers sign in whenever you like and see the numbers for your store, or every store.</p>
+      <p>It also sends the texts that bring lapsed customers back, and shows what each one earned.</p>
       <div class="row lp-cta"><button class="btn" id="lpWatch">Watch the 90-second tour</button><a class="btn ghost" href="demo/">Explore the demo</a></div>
     </div>
     <div class="card login" id="signin">
@@ -175,12 +180,18 @@ function loginView(msg = '') {
     <video id="lpv2" controls playsinline preload="none" poster="video/hangr-ops-walkthrough.jpg" hidden><source src="video/hangr-ops-walkthrough.mp4" type="video/mp4"></video>
   </section>
   <section class="lp-feat">${LP_FEATURES.map(([h, b]) => `<div><h3>${esc(h)}</h3><p>${esc(b)}</p></div>`).join('')}</section>
-  <section class="lp-week"><h2>How it fits into the week</h2><ol>
-    <li><b>Monday morning.</b> Your admin drops last week's two POS exports into Upload. Anything that doesn't add up is stopped before it loads.</li>
-    <li><b>Straight after.</b> Each store manager gets their store's email: sales against last year, customers, and wage % if you switch it on.</li>
-    <li><b>During the week.</b> Approved offers and reminder texts go out inside the hours you set, capped at two a month per customer.</li>
-    <li><b>Any time.</b> Open a store, a customer, an account or a week of wages and see who, what and how much.</li></ol>
-    <p><a class="btn" href="demo/">Explore the demo</a></p></section>
+  <section class="lp-week"><h2>How it works</h2><p class="lp-sub">You don't set anything up or run anything yourself. Hangr does the work; you get the answers.</p><ol>
+    <li><b>Getting started, about two weeks.</b> We connect your payroll, take up to two years of sales and customer history from your POS, and set up your stores, positions and logins. Your first figures are on screen as soon as the history is loaded.</li>
+    <li><b>Every Monday, a few minutes of your time.</b> Your admin downloads last week's sales and customer reports from the POS and sends them to us (we show them how, once). Where the POS can email them on a schedule, nobody has to do anything. Payroll comes straight across each morning.</li>
+    <li><b>Checked before it loads.</b> We check every file against the weeks before it: whole week, every store, totals that add up. If something's off we sort it out with you before anything is loaded.</li>
+    <li><b>Results the same day.</b> Once the week is in, the screens update and the Monday emails go out: one for each store manager and one for the owner.</li>
+    <li><b>During the week.</b> Offers you've approved and reminder texts go out inside the hours you set, capped at two a month per customer.</li></ol></section>
+  <section class="lp-sys">
+    <div><h3>One store or many</h3><p>A single shop gets every screen for its own customers, sales and wages. With more than one, the group view puts them side by side, and each manager sees only their own store.</p></div>
+    <div><h3>Your POS</h3><p>My Clean POS today. We're adding other dry cleaning and laundry POS systems as clients need them, so tell us what you use.</p></div>
+    <div><h3>Your payroll</h3><p>Employment Hero today, read-only: hours, rosters and wage cost, never bank or tax details. Other payroll and rostering systems are being added.</p></div>
+  </section>
+  <section class="lp-cta2"><a class="btn" href="demo/">Explore the demo</a><span class="note">Made-up data for a three-store business, so you can click through every screen.</span></section>
   <footer class="lp-foot">Hangr Ops is built in Melbourne by Hangr, by people who have run dry cleaners for three generations.</footer>
   </div>`;
   const toSign = () => { $('#signin').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => $('#em').focus(), 350); };
@@ -447,7 +458,20 @@ function sortable(t) {
   });
 }
 let tidyQ = 0;
-new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => tidyTables(app)); }).observe(app, { childList: true, subtree: true });
+// read-only viewers: switch off anything that changes data (the database refuses it anyway)
+const RO_BTN = /\b(save|approve|apply|send|delete|remove|add|confirm|redraw|sign off|unlock|lock|switch|load|upload|mark|credit|log|cancel|create|edit|reset|invite|run|set|move|draw|pick|queue|undo|turn|enable|disable|new|update|keep|replace|clear|record|recalculate|prepare)\b/i;
+function roLock(root) {
+  if (!document.body.classList.contains('ro')) return;
+  root.querySelectorAll('button:not([data-ro]),textarea,input:not([data-ro]),[contenteditable="true"]').forEach(el => {
+    el.dataset.ro = 1;
+    if (el.closest('.seg') || el.id === 'csv' || /csv|download|print|see all|show|hide|more|back|next|prev/i.test(el.textContent)) return;
+    if (el.tagName === 'INPUT' && (/search|filter|find/i.test(el.placeholder || '') || ['search', 'date', 'week', 'month'].includes(el.type) || el.id === 'fQ')) return;
+    if (el.tagName === 'BUTTON' && !RO_BTN.test(el.textContent)) return;
+    el.disabled = true; if (el.isContentEditable) el.contentEditable = 'false'; el.title = 'Read-only access';
+  });
+  root.querySelectorAll('select:not([data-ro])').forEach(el => { el.dataset.ro = 1; if (el.closest('table')) { el.disabled = true; el.title = 'Read-only access'; } });
+}
+new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => { tidyTables(app); roLock(app); }); }).observe(app, { childList: true, subtree: true });
 
 /* ---------- routing ---------- */
 function route(keep) {
@@ -462,7 +486,7 @@ function route(keep) {
   if (h[0] === 'customers') return go(customersView, h[1] ? decodeURIComponent(h[1]) : '');
   if (h[0] === 'customer' && h[1]) return go(customerView, h[1]);
   if (h[0] === 'list' && h[1] && h[2]) return go(custListView, h[1], h[2]);
-  if (h[0] === 'admin' && isAdmin()) return go(adminView, h[1]);
+  if (h[0] === 'admin' && canEdit()) return go(adminView, h[1]);
   if (h[0] === 'group' && isAdmin()) return go(groupView, h[1]);
   if (isAdmin()) return go(groupView);
   const s = myStores()[0]; if (s) { location.hash = `#/store/${s.code}`; return; }
@@ -1171,7 +1195,7 @@ async function peopleCard(el, note = '') {
   const storeName = id => S.stores.find(s => s.id === id)?.name || '';
   const when = t => t ? new Date(t).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '<span class="mu">never</span>';
   const tf = x => x.two_factor ? '<span class="up">on</span>' : '<span class="dn">not yet</span>';
-  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['store_manager', 'Store manager'], ['va', 'Uploads only']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
+  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'View only'], ['store_manager', 'Store manager'], ['va', 'Uploads only']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <select data-rstore="${m.id}" ${m.role === 'store_manager' ? '' : 'hidden'}>${S.stores.filter(s => s.active).map(s => `<option value="${s.id}" ${s.id === m.store_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
   el.innerHTML = `<h2>People with access to ${esc(S.org.name)}</h2>
     <div class="scroll"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Two-factor</th><th>Last sign-in</th><th></th></tr>
@@ -1184,17 +1208,21 @@ async function peopleCard(el, note = '') {
       <td style="white-space:nowrap"><button class="btn ghost" data-resend="${esc(i.email)}">Send invite again</button> <button class="btn ghost" data-rminv="${i.id}">Cancel</button></td></tr>`).join('')}
     </table></div>
     <h3 style="margin-top:14px">Invite someone</h3>
-    <div class="row"><input id="iName" placeholder="Name"><input id="iEmail" type="email" placeholder="Email" style="width:220px">
-      <select id="iRole"><option value="store_manager">Store manager (one store)</option><option value="va">Uploads only (VA)</option><option value="org_admin">Admin (everything)</option></select>
-      <select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+    <div class="inv-form">
+      <label>Full name<input id="iName" placeholder="e.g. Sam Musgrave" autocomplete="off"></label>
+      <label>Email address<input id="iEmail" type="email" placeholder="name@business.com.au" autocomplete="off"></label>
+      <label>Access<select id="iRole"><option value="store_manager">Store manager (one store)</option><option value="va">Uploads only (VA)</option><option value="viewer">View only: sees everything, changes nothing (director, group manager, accountant)</option><option value="org_admin">Admin (everything)</option></select></label>
+      <label id="iStoreL">Store<select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
       <button class="btn" id="iGo">Send invite</button></div>
     <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store managers see only their store. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
     <p id="iMsg">${note}</p>`;
   const say = (m, bad) => el.querySelector('#iMsg').innerHTML = bad ? `<span class="err">${esc(m)}</span>` : `<span class="up">${esc(m)}</span>`;
   const run = async (body, confirmMsg) => { if (confirmMsg && !confirm(confirmMsg)) return; try { const r = await peopleCall(body); peopleCard(el, `<span class="up">${esc(r.message || 'Done.')}</span>`); } catch (e) { say(e.message, true); } };
-  el.querySelector('#iRole').onchange = () => el.querySelector('#iStore').hidden = el.querySelector('#iRole').value !== 'store_manager';
-  el.querySelector('#iGo').onclick = () => { const role = el.querySelector('#iRole').value;
-    run({ action: 'invite', email: el.querySelector('#iEmail').value, full_name: el.querySelector('#iName').value.trim(), role, store_id: role === 'store_manager' ? el.querySelector('#iStore').value : null }); };
+  el.querySelector('#iRole').onchange = () => el.querySelector('#iStoreL').hidden = el.querySelector('#iRole').value !== 'store_manager';
+  el.querySelector('#iGo').onclick = () => { const role = el.querySelector('#iRole').value, em = el.querySelector('#iEmail').value.trim();
+    if (!el.querySelector('#iName').value.trim()) { say('Type their name first.', true); el.querySelector('#iName').focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em)) { say(em ? `"${em}" isn't an email address. Put their full name in the first box and their email in the second.` : 'Type their email address in the second box.', true); el.querySelector('#iEmail').focus(); return; }
+    run({ action: 'invite', email: em, full_name: el.querySelector('#iName').value.trim(), role, store_id: role === 'store_manager' ? el.querySelector('#iStore').value : null }); };
   el.querySelectorAll('[data-role]').forEach(sel => sel.onchange = () => { const st = el.querySelector(`[data-rstore="${sel.dataset.role}"]`); st.hidden = sel.value !== 'store_manager';
     run({ action: 'set_role', membership_id: sel.dataset.role, role: sel.value, store_id: st.value }); });
   el.querySelectorAll('[data-rstore]').forEach(st => st.onchange = () => run({ action: 'set_role', membership_id: st.dataset.rstore, role: 'store_manager', store_id: st.value }));
@@ -1276,7 +1304,7 @@ async function locksCard(el, kind = 'sales') {
     if (error) alert(error.message); else locksCard(el, kind);
   });
 }
-const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store manager', va: 'Uploads only', platform: 'Owner' }[r] || r);
+const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store manager', va: 'Uploads only', viewer: 'View only (everything)', platform: 'Owner' }[r] || r);
 
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') loginView(); });
 boot();

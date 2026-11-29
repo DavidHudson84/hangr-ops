@@ -10,8 +10,8 @@
      "block": "center"
     }
    ],
-   "say": "This is Hangr Ops, running Main St Dry Cleaners, a made-up three-store business in Bendigo. Each Monday it loads last week's sales, and every store sits next to its own twelve-week average and the same week last year.",
-   "secs": 12.46
+   "say": "This is Hangr Ops, shown on Main St Dry Cleaners, a made-up three-store business in Bendigo. Hangr runs it for you: each week we load your sales and payroll, check them, and every store sits next to its own twelve-week average and the same week last year.",
+   "secs": 14.45
   },
   {
    "hash": "#/store/main_st",
@@ -23,8 +23,8 @@
      "block": "start"
     }
    ],
-   "say": "Open a store and you get its whole week: sales, average ticket, the services that moved, and the counter wage percentage.",
-   "secs": 7.13
+   "say": "Open a store and you get its whole week: sales, average ticket, the services that moved, and the counter wage percentage. A one-shop business gets exactly this screen for its own store.",
+   "secs": 10.73
   },
   {
    "do": [
@@ -108,8 +108,8 @@
      "top": true
     }
    ],
-   "say": "Hangr Ops. Every store, every customer and every wage dollar, every week. Built in Melbourne by people who run dry cleaners.",
-   "secs": 8.78
+   "say": "Hangr Ops. One store or ten, your sales, customers and wages checked every week, and we do the loading. Built in Melbourne by people who run dry cleaners.",
+   "secs": 10.25
   }
  ]
 }

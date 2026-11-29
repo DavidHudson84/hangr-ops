@@ -9,7 +9,7 @@
      "pause": 400
     }
    ],
-   "say": "This is Hangr Ops. We'll walk through it using Main St Dry Cleaners, a made-up business in Bendigo with three stores and a plant behind the Main Street shop. Every figure you'll see is invented, but every screen is the real thing."
+   "say": "This is Hangr Ops. We'll walk through it using Main St Dry Cleaners, a made-up business in Bendigo with three stores and a plant behind the Main Street shop. It works the same for a single shop. Every figure you'll see is invented, but every screen is the real thing."
   },
   {
    "do": [
@@ -47,7 +47,7 @@
      "block": "start"
     }
    ],
-   "say": "Each store has its own page, and a store manager who logs in sees only theirs. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales."
+   "say": "Each store has its own page, and a store manager who logs in sees only theirs. If you run one shop, this is your home screen. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales."
   },
   {
    "do": [
@@ -296,7 +296,7 @@
      "block": "start"
     }
    ],
-   "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has eight flagged orders and averages twenty-five percent off, against twenty-one for the store."
+   "say": "You don't load any of this yourself. Each Monday your admin sends us last week's POS reports, or the POS emails them on a schedule, and payroll comes across on its own. We check every file before it loads, and once a week is in, it's locked, so last month's figures can't quietly change."
   },
   {
    "hash": "#/upload",
@@ -307,7 +307,7 @@
      "block": "start"
     }
    ],
-   "say": "Getting the data in takes a few minutes on a Monday. Your admin drops last week's POS exports here. Anything that doesn't add up is stopped before it loads, and once a week is in, it's locked, so last month's figures can't quietly change."
+   "say": "Then the screens update and the Monday emails go out the same day: one for each store manager, a marketing results email, and a labour email for the owner."
   },
   {
    "hash": "#/admin/reports",
@@ -328,7 +328,7 @@
      "top": true
     }
    ],
-   "say": "That's Hangr Ops. Every store, every customer and every wage dollar, checked each week, with the marketing that brings customers back. Built in Melbourne by people who run dry cleaners."
+   "say": "That's Hangr Ops. One store or many, every customer and every wage dollar, checked each week and run for you, with the marketing that brings customers back. Built in Melbourne by people who run dry cleaners."
   }
  ]
 }

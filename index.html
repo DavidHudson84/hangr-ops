@@ -170,7 +170,20 @@ body.lp-on main{margin-left:0;padding:0}
 .lp-week h2{font-family:var(--serif);font-size:24px;margin:0 0 12px}
 .lp-week ol{margin:0 0 18px;padding-left:20px;display:grid;gap:8px;font-size:15px;line-height:1.55}
 .lp-foot{color:var(--mute);font-size:13px;text-align:center;padding:10px 0 20px}
-@media (max-width:1000px){.lp-hero{grid-template-columns:1fr;gap:28px}.lp-feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+body.ro #app::before{content:"View-only access: you can see everything, but nothing can be changed from this login.";display:block;font-size:12.5px;color:var(--mute);background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:7px 12px;margin-bottom:14px}
+body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:disabled,body.ro #app select:disabled{opacity:.45;cursor:not-allowed}
+.inv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 12px;align-items:end;max-width:980px}
+.inv-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.inv-form label[hidden]{display:none}
+.inv-form input,.inv-form select{width:100%;font-weight:400}
+.inv-form .btn{justify-self:start}
+.lp-sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+.lp-sys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:30px}
+.lp-sys>div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.lp-sys h3{font-family:var(--serif);font-size:18px;font-weight:600;margin:0 0 6px}
+.lp-sys p{margin:0;color:var(--mute);font-size:14px;line-height:1.55}
+.lp-cta2{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:40px}
+@media (max-width:1000px){.lp-sys{grid-template-columns:1fr}.lp-hero{grid-template-columns:1fr;gap:28px}.lp-feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.lp{padding:0 16px 30px}.lp-top{padding:16px 0}.lp-link{display:none}.lp-hero{padding:16px 0 30px}.lp-hero h1{font-size:32px}.lp-hero p{font-size:15.5px}.lp-feat{grid-template-columns:1fr}.lp-video{padding:10px;border-radius:12px}.lp-week{padding:20px}}
 @media (max-width:600px){.seg button{padding:5px 8px;font-size:12px}.tile .v{font-size:20px}th,td{padding:5px 6px}.card{padding:13px 13px}}
 </style>
@@ -189,11 +202,11 @@ body.lp-on main{margin-left:0;padding:0}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="marketing.js?v=20261129r"></script>
-<script src="labour.js?v=20261129r"></script>
-<script src="roles.js?v=20261129r"></script>
-<script src="accounts.js?v=20261129r"></script>
-<script src="growth.js?v=20261129r"></script>
-<script src="app.js?v=20261129r"></script>
+<script src="marketing.js?v=20261129u"></script>
+<script src="labour.js?v=20261129u"></script>
+<script src="roles.js?v=20261129u"></script>
+<script src="accounts.js?v=20261129u"></script>
+<script src="growth.js?v=20261129u"></script>
+<script src="app.js?v=20261129u"></script>
 </body>
 </html>
