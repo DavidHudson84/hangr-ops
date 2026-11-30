@@ -1166,7 +1166,8 @@ async function loadDiscounts(wb, file, from, to, say, override) {
   if (unknown.size) hard.push(`This file has a store Hangr Ops doesn't know: <b>${[...unknown].map(esc).join(', ')}</b>. Send David a screenshot so he can add it.`);
   if (nolink) hard.push(`${num(nolink)} orders have no receipt link, so the file has been opened and re-saved, or edited. Export again and upload it as it comes from the POS.`);
   if (!total) hard.push('There is no Total line at the bottom, so the file may have been cut short. Export it again.');
-  const bad = blocks.filter(b => Math.round(b.lines.reduce((t, l) => t + l.pieces, 0)) !== Math.round(b.pieces) || (!/^freeflow/i.test(b.name) && b.orders && b.lines.length !== Math.round(b.orders)));
+  // a block with no actual discount (FreeFlow lines are all $0) loads nothing, so its subtotal isn't checked
+  const bad = blocks.filter(b => b.lines.some(l => l.discount !== 0)).filter(b => Math.round(b.lines.reduce((t, l) => t + l.pieces, 0)) !== Math.round(b.pieces) || (!/^freeflow/i.test(b.name) && b.orders && b.lines.length !== Math.round(b.orders)));
   if (bad.length && !nolink) hard.push(`The file doesn't add up for ${bad.slice(0, 4).map(b => `${esc(b.store)} › ${esc(b.name)}`).join('; ')}: its orders don't match its total line. Export again and upload without editing.`);
   if (!blocks.length) hard.push('This file has no discounts in it. Check the dates, tick Paid and Active, and export again.');
   const known = new Set((await sb.from('discount_types').select('name,purpose').eq('org_id', S.org.id)).data?.filter(x => x.purpose !== 'unsorted').map(x => x.name) || []);
