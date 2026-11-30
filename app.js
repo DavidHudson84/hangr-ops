@@ -915,7 +915,8 @@ async function uploadGate(kind, grain, from, to, f, override) {
         if (off.length) warn.push(`David unlocked ${when}. This file replaces: ${off.map(([n, v]) => `${esc(n)} ${money(ex.get(n).sales)} → ${money(v.sales)}`).join(', ')}.`);
       }
       const hist = new Map((ck.history || []).map(h => [h.store, h])), lim = grain === 'month' ? 40 : 50, need = grain === 'month' ? 2 : 3;
-      const swing = [...f.stores].filter(([n, v]) => { const h = hist.get(n); return !closed.has(n) && h && h.periods >= need && h.avg >= 500 && Math.abs(pctOff(v.sales, h.avg)) > lim; });
+      // a store whose sales already match the locked figures was checked when it was first loaded, so it isn't compared again
+      const swing = [...f.stores].filter(([n, v]) => { const h = hist.get(n); return !closed.has(n) && !(ck.locked && ex.has(n) && Math.abs(v.sales - ex.get(n).sales) <= 0.5) && h && h.periods >= need && h.avg >= 500 && Math.abs(pctOff(v.sales, h.avg)) > lim; });
       if (swing.length) soft.push(`${swing.map(([n, v]) => { const h = hist.get(n), p = pctOff(v.sales, h.avg); return `<b>${esc(n)}</b> is ${Math.abs(p)}% ${p > 0 ? 'up on' : 'down on'} its average for the ${grain === 'month' ? 'previous months' : 'last 4 weeks'} (${money(v.sales)} against ${money(h.avg)})`; }).join('; ')}. Check the dates and the store selection. If the file is right, send David a screenshot so he can approve it.`);
       if (f.discCol && f.stores.size && [...f.stores.values()].every(v => !v.discounts)) soft.push('Every store shows $0 discounts. Check <b>Include discounts</b> is ticked on the filter screen and export again.');
     } else {
