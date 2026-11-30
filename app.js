@@ -985,7 +985,7 @@ async function loadFile(file, say, override = false) {
   if (!from || !to) throw new Error(`Couldn't read the date range "${dm[0]}".`);
   const head = (grid[3] || []).map(h => String(h ?? '').trim().toLowerCase());
   // Coupons and Discounts: known by its title, or by its columns (the title row can carry the report name instead)
-  const isDiscounts = /coupons and discounts/i.test(title) || (!wb.SheetNames.includes('Flat') && head.includes('order') && (head.includes('$ discounts') || head.includes('discounts')) && !head.includes('service'));
+  const isDiscounts = /coupons and discounts/i.test(title) || (!wb.SheetNames.includes('Flat') && head.includes('order') && (head.includes('$ discounts') || head.includes('discounts')) && !head.includes('first order') && !head.includes('last order'));
   if (isDiscounts) return loadDiscounts(wb, file, from, to, say, override);
   if (/discount/i.test(file.name)) throw new UploadStop([`This file is named as a discounts report, but it's a <b>${/customer orders/i.test(title) ? 'Customer Orders' : esc(title || 'different')}</b> export. In My Clean POS run the <b>Coupons and Discounts</b> report (Paid and Active ticked, grouped by Store, Discount and Order), export it as .xlsx and upload that. Nothing needs unlocking.`], [], []);
   const isCustOrders = head.includes('first order') || head.includes('last order');
