@@ -6,7 +6,7 @@ const MK_TABS = [['report', 'Report'], ['offers', 'Offers'], ['flows', 'Automate
 // real SMS parts: any emoji or curly quote makes the whole text 70 per part (67 split); ~^{}[]\|€ count double in plain text
 const GSM = /^[A-Za-z0-9 \n\r@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà~^{}\[\]\\|€]*$/;
 const segs = t => { const n = [...t].length; if (!GSM.test(t)) return n <= 70 ? 1 : Math.ceil(n / 67); const m = n + (t.match(/[~^{}\[\]\\|€]/g) || []).length; return m <= 160 ? 1 : Math.ceil(m / 153); };
-let FOOT = ' David from Master Dry Cleaners here. Reply STOP to opt out.';  // intro + opt-out, reset from Sending settings below
+let FOOT = ' Reply STOP to opt out.';  // opt-out added to every text; the intro is written into the messages themselves (30 Nov 2026)
 const statusChip = s => `<span class="chip ${s === 'approved' || s === 'queued' || s === 'confirmed' ? 'ok' : s === 'cancelled' ? 'bad' : ''}">${esc(s)}</span>`;
 
 // a flow run's result in words, not raw data
@@ -17,7 +17,7 @@ const runTxt = r => { if (!r) return 'ran'; if (r.skipped) return 'skipped: ' + 
 
 async function marketingView(tab = 'offers') {
   const { data: set } = await sb.from('sms_settings').select('*').eq('org_id', S.org.id).maybeSingle();
-  S.sms = set; if (set) FOOT = ' ' + (set.header || '') + ' ' + (set.footer || '');
+  S.sms = set; if (set) FOOT = ' ' + (set.footer || '');
   const asof = (await sb.from('orgs').select('orders_as_of').eq('id', S.org.id).single()).data?.orders_as_of;
   const stale = !asof || (Date.now() - new Date(asof)) / 864e5 > 10;
   app.innerHTML = `

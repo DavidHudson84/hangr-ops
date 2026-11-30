@@ -1,0 +1,4 @@
+-- 30 Nov 2026 (applied as 0062_intro_in_templates): "David from Master Dry Cleaners here." written into every
+-- template, program, offer-cycle and offer-library body and the low-spender text, so David sees it on screen.
+-- app.with_intro now skips any text that already introduces David (any wording), so nothing is doubled; texts
+-- written later without it still get it added at send. Draw-winner and free-order texts tidied by hand.
