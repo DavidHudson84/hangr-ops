@@ -1,0 +1,4 @@
+-- 30 Nov 2026: My Clean POS already texts lapsed customers $10 off (min $30) at 90, 120 and 150 days
+-- since their last order. The Hangr lapsing nudge now only covers 21-89 days, so it reaches regulars
+-- before the POS texts start and never doubles up. Win-back (180-365) stays off for now.
+-- run_flows patched in place: lapsing filter '(asof - c.last_order) < 180' became '< 90'.
