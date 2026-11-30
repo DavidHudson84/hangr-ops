@@ -1167,7 +1167,9 @@ async function loadDiscounts(wb, file, from, to, say, override) {
   if (nolink) hard.push(`${num(nolink)} orders have no receipt link, so the file has been opened and re-saved, or edited. Export again and upload it as it comes from the POS.`);
   if (!total) hard.push('There is no Total line at the bottom, so the file may have been cut short. Export it again.');
   // a block with no actual discount (FreeFlow lines are all $0) loads nothing, so its subtotal isn't checked
-  const bad = blocks.filter(b => b.lines.some(l => l.discount !== 0)).filter(b => Math.round(b.lines.reduce((t, l) => t + l.pieces, 0)) !== Math.round(b.pieces) || (!/^freeflow/i.test(b.name) && b.orders && b.lines.length !== Math.round(b.orders)));
+  // the POS rounds the piece subtotal and prints 0 orders on some subtotals (FreeFlow), so allow a piece or two either way
+  const offBy = (a, b) => Math.abs(a - b) > Math.max(2, Math.round(Math.abs(b) * 0.01));
+  const bad = blocks.filter(b => b.lines.some(l => l.discount !== 0)).filter(b => offBy(b.lines.reduce((t, l) => t + l.pieces, 0), b.pieces) || (!/^freeflow/i.test(b.name) && b.orders && b.lines.length !== Math.round(b.orders)));
   if (bad.length && !nolink) soft.push(`The POS subtotal doesn't match its order lines for ${bad.slice(0, 4).map(b => `${esc(b.store)} › ${esc(b.name)} (lines ${num(b.lines.reduce((t, l) => t + l.pieces, 0))} pieces / ${num(b.lines.length)} orders, subtotal ${num(b.pieces)} pieces / ${num(b.orders)} orders)`).join('; ')}. The order lines are what get loaded. Send David a screenshot; if the file is straight from the POS he can load it anyway.`);
   if (!blocks.length) hard.push('This file has no discounts in it. Check the dates, tick Paid and Active, and export again.');
   const known = new Set((await sb.from('discount_types').select('name,purpose').eq('org_id', S.org.id)).data?.filter(x => x.purpose !== 'unsorted').map(x => x.name) || []);
