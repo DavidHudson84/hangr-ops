@@ -39,6 +39,8 @@ const canEdit = () => S.platform || memFor(S.org?.id).some(m => m.role === 'org_
 const isViewer = () => !canEdit() && memFor(S.org?.id).some(m => m.role === 'viewer');
 const isAdmin = () => canEdit() || isViewer();
 const canUpload = () => canEdit() || memFor(S.org?.id).some(m => m.role === 'va');
+// the VA runs the monthly $200 draw / free order (picks, redraws, winner texts, contacted / credit ticks)
+const isVA = () => !isAdmin() && memFor(S.org?.id).some(m => m.role === 'va');
 const myStores = () => isAdmin() ? S.stores : S.stores.filter(s => memFor(S.org?.id).some(m => m.store_id === s.id));
 
 /* ---------- auth ---------- */
@@ -114,6 +116,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'accounts', label: 'Accounts', href: '#/accounts', match: ['#/accounts'] });
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
+  if (isVA()) m.push({ key: 'marketing', label: '$200 draw', href: '#/draw', match: ['#/draw'] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
@@ -504,6 +507,11 @@ function roLock(root) {
 }
 new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => { tidyTables(app); roLock(app); }); }).observe(app, { childList: true, subtree: true });
 
+async function drawView() {
+  app.innerHTML = `<div class="row ph"><h1 class="pt"><small>Marketing</small>$200 draw and free order</h1></div><div id="mk"></div>`;
+  await mkLoyalty($('#mk'));
+}
+
 /* ---------- routing ---------- */
 function route(keep) {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -511,6 +519,7 @@ function route(keep) {
   const go = (fn, ...a) => fn(...a).catch(e => { app.innerHTML = `<div class="card err">Something went wrong: ${esc(e.message || e)}</div>`; console.error(e); });
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
+  if (h[0] === 'draw' && (isVA() || canEdit())) return go(drawView);
   if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
   if (h[0] === 'accounts' && isAdmin()) return go(accountsView, h[1]);
   if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2], h[3]);

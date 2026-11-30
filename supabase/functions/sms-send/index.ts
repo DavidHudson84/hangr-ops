@@ -40,9 +40,12 @@ Deno.serve(async (req) => {
     if (!SID || !TOKEN) { out.push({ org: s.org_id, skipped: "Twilio keys not set" }); continue; }
     let q = sb.from("sms_sends").select("id,mobile,body,customer_id,is_marketing,category").eq("org_id", s.org_id).eq("status", "queued")
       .or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`).order("scheduled_for", { ascending: true, nullsFirst: true }).limit(150);
+    // in test mode filter in the query, so customer texts waiting for go-live can't crowd out the ones allowed to send
+    if (s.mode === "test") q = q.or(`category.in.(test,loyalty),mobile.eq."${s.test_mobile}"`);
     const { data: all } = await q;
-    // test mode: only the test mobile, and test texts an admin sent from the Test screen
-    const rows = s.mode === "test" ? (all ?? []).filter((r) => r.mobile === s.test_mobile || r.category === "test") : all;
+    // test mode: only the test mobile, test texts an admin sent from the Test screen, and draw / free-order
+    // winner texts (each one is confirmed by a person on the $200 draw screen, so they go out in test mode too)
+    const rows = s.mode === "test" ? (all ?? []).filter((r) => r.mobile === s.test_mobile || r.category === "test" || r.category === "loyalty") : all;
     let sent = 0, failed = 0, suppressed = 0;
     for (const m of rows ?? []) {
       // claim the row so two runs can't double send

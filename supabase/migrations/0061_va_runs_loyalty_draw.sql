@@ -1,0 +1,6 @@
+-- 30 Nov 2026 (applied): the VA (Huward) runs the monthly $200 draw / free order. See the applied migration
+-- '0061_va_runs_loyalty_draw': app.va_org_ids(), app.can_run_draw(), va_read / va_upd on loyalty_picks,
+-- va_winner_read on customers (picked winners only), loyalty_prepare/redraw/confirm accept can_run_draw.
+-- loyalty_prepare: a month counts as loaded once Customer Orders are locked to its last Sunday
+-- (stores are closed Sundays and orders upload Mon-Sun), so November 2026 runs on 1-29 Nov.
+-- sms-send: in test mode, loyalty (winner) texts also send, filtered in the query. Sending set LIVE 30 Nov 2026.
