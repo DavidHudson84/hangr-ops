@@ -1168,7 +1168,7 @@ async function loadDiscounts(wb, file, from, to, say, override) {
   if (!total) hard.push('There is no Total line at the bottom, so the file may have been cut short. Export it again.');
   // a block with no actual discount (FreeFlow lines are all $0) loads nothing, so its subtotal isn't checked
   const bad = blocks.filter(b => b.lines.some(l => l.discount !== 0)).filter(b => Math.round(b.lines.reduce((t, l) => t + l.pieces, 0)) !== Math.round(b.pieces) || (!/^freeflow/i.test(b.name) && b.orders && b.lines.length !== Math.round(b.orders)));
-  if (bad.length && !nolink) hard.push(`The file doesn't add up for ${bad.slice(0, 4).map(b => `${esc(b.store)} › ${esc(b.name)}`).join('; ')}: its orders don't match its total line. Export again and upload without editing.`);
+  if (bad.length && !nolink) soft.push(`The POS subtotal doesn't match its order lines for ${bad.slice(0, 4).map(b => `${esc(b.store)} › ${esc(b.name)} (lines ${num(b.lines.reduce((t, l) => t + l.pieces, 0))} pieces / ${num(b.lines.length)} orders, subtotal ${num(b.pieces)} pieces / ${num(b.orders)} orders)`).join('; ')}. The order lines are what get loaded. Send David a screenshot; if the file is straight from the POS he can load it anyway.`);
   if (!blocks.length) hard.push('This file has no discounts in it. Check the dates, tick Paid and Active, and export again.');
   const known = new Set((await sb.from('discount_types').select('name,purpose').eq('org_id', S.org.id)).data?.filter(x => x.purpose !== 'unsorted').map(x => x.name) || []);
   const fresh = [...new Set(blocks.map(b => b.name))].filter(n => !known.has(n));
