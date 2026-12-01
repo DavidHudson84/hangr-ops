@@ -102,9 +102,9 @@ const ICON = {
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 // Marketing and Labour pages, grouped for the sidebar. Keys match MK_TABS / LB_TABS.
-const MK_GROUPS = [['Results', ['report', 'results', 'checks']], ['Campaigns', ['offers', 'flows', 'programs', 'campaigns', 'test']], ['Loyalty', ['loyalty', 'referrals', 'reviews']], ['Setup', ['templates', 'optouts', 'settings']]];
+const MK_GROUPS = [['Results', ['report', 'results', 'replies', 'checks']], ['Campaigns', ['offers', 'flows', 'programs', 'campaigns', 'test']], ['Loyalty', ['loyalty', 'referrals', 'reviews']], ['Setup', ['templates', 'optouts', 'settings']]];
 const LB_GROUPS = [['Performance', ['plant', 'stores', 'repairs', 'drdrapes']], ['Planning', ['roster', 'org']], ['Setup', ['sections']]];
-const ADMIN_TABS = [['people', 'People'], ['services', 'Services'], ['stores', 'Stores'], ['discounts', 'Discounts'], ['reports', 'Monday reports'], ['locks', 'Locked figures']];
+const ADMIN_TABS = [['people', 'People'], ['health', 'Data health'], ['fixes', 'Customer fixes'], ['services', 'Services'], ['stores', 'Stores'], ['discounts', 'Discounts'], ['reports', 'Monday reports'], ['locks', 'Locked figures']];
 const grouped = (base, tabs, groups) => groups.map(([g, keys]) => ({ grp: g, items: keys.map(k => [`${base}/${k}`, (tabs.find(t => t[0] === k) || [k, k])[1]]) }));
 
 function navModel() {
@@ -117,8 +117,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'accounts', label: 'Accounts', href: '#/accounts', match: ['#/accounts'] });
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
-  if (isVA()) m.push({ key: 'marketing', label: '$200 draw', href: '#/draw', match: ['#/draw'] });
-  if (isVA()) m.push({ key: 'reviews', label: 'Reviews', href: '#/reviews', match: ['#/reviews'] });
+  if (isVA()) m.push({ key: 'marketing', label: 'Daily jobs', href: '#/va/health', match: ['#/va', '#/draw', '#/reviews'], def: '#/va/health', alias: { '#/draw': '#/va/draw', '#/reviews': '#/va/reviews' }, kids: [{ items: VA_TABS.map(([k, t]) => [`#/va/${k}`, t]) }] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
@@ -509,16 +508,6 @@ function roLock(root) {
 }
 new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => { tidyTables(app); roLock(app); }); }).observe(app, { childList: true, subtree: true });
 
-async function drawView() {
-  app.innerHTML = `<div class="row ph"><h1 class="pt"><small>Marketing</small>$200 draw and free order</h1></div><div id="mk"></div>`;
-  await mkLoyalty($('#mk'));
-}
-
-async function reviewsView() {
-  app.innerHTML = `<div class="row ph"><h1 class="pt"><small>Marketing</small>Google reviews</h1></div><div id="rvBox"></div>`;
-  await reviewLogger($('#rvBox'));
-}
-
 /* ---------- routing ---------- */
 function route(keep) {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -526,8 +515,9 @@ function route(keep) {
   const go = (fn, ...a) => fn(...a).catch(e => { app.innerHTML = `<div class="card err">Something went wrong: ${esc(e.message || e)}</div>`; console.error(e); });
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
-  if (h[0] === 'draw' && (isVA() || canEdit())) return go(drawView);
-  if (h[0] === 'reviews' && (isVA() || canEdit())) return go(reviewsView);
+  if (h[0] === 'draw' && (isVA() || canEdit())) return go(vaView, 'draw');
+  if (h[0] === 'reviews' && (isVA() || canEdit())) return go(vaView, 'reviews');
+  if (h[0] === 'va' && (isVA() || canEdit())) return go(vaView, h[1]);
   if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
   if (h[0] === 'accounts' && isAdmin()) return go(accountsView, h[1]);
   if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2], h[3]);
@@ -1225,6 +1215,8 @@ async function adminView(sub = 'people') {
   if (sub === 'people') { app.innerHTML = `${head}<div class="card" id="people"></div>`; return peopleCard($('#people')); }
   if (sub === 'discounts') { app.innerHTML = `${head}<div class="card" id="discountTypes"></div>`; return discountTypesCard($('#discountTypes')); }
   if (sub === 'reports') { app.innerHTML = `${head}<div class="card" id="reports"></div>`; return reportsCard($('#reports')); }
+  if (sub === 'health') { app.innerHTML = `${head}<div id="va"></div>`; return vaHealth($('#va')); }
+  if (sub === 'fixes') { app.innerHTML = `${head}<div id="va"></div>`; return vaFixes($('#va')); }
   if (sub === 'locks') { app.innerHTML = `${head}<div class="card" id="locks"></div>`; return locksCard($('#locks')); }
   if (sub === 'stores') {
     app.innerHTML = `${head}<div class="card"><h2>Stores</h2><div class="scroll"><table><tr><th>Store</th><th>Type</th><th>Active</th></tr>
@@ -1234,9 +1226,9 @@ async function adminView(sub = 'people') {
   }
   app.innerHTML = `${head}
   <div class="card"><h2>Services <small>which POS services count as retail, commercial or restoration</small></h2><div class="scroll"><table>
-    <tr><th>Service</th><th>Counts as</th><th>Marketing group</th></tr>
+    <tr><th>Service</th><th>Counts as</th><th>Marketing group</th><th>Huward's note</th></tr>
     ${svc.map(s => `<tr><td>${esc(s.name)}</td><td><select data-svc="${esc(s.name)}">${['retail', 'commercial', 'restoration', 'other'].map(c => `<option ${c === s.channel ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
-      <td><select data-grp="${esc(s.name)}"><option value="">none</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}" ${g === s.offer_group ? 'selected' : ''}>${n}</option>`).join('')}</select></td></tr>`).join('')}
+      <td><select data-grp="${esc(s.name)}"><option value="">none</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}" ${g === s.offer_group ? 'selected' : ''}>${n}</option>`).join('')}</select></td><td class="mu" style="white-space:normal">${s.confirmed ? '' : '<span class="chip warn">not confirmed</span> '}${esc(s.va_note || '')}</td></tr>`).join('')}
   </table></div><p class="note">"Other" is left out of every total (tickets, re-dos, zero lines). Marketing group decides which service a customer counts as using for targeted offers (DRAFT, set 28 Nov 2026); profiles rebuild at the next service upload. Changes apply straight away.</p></div>`;
   app.querySelectorAll('[data-grp]').forEach(el => el.onchange = async () => {
     const { error } = await sb.from('services').update({ offer_group: el.value || null }).eq('org_id', S.org.id).eq('name', el.dataset.grp);
@@ -1260,7 +1252,7 @@ async function discountTypesCard(el) {
       <td><select data-dp="${esc(d.name)}">${PURPOSES.map(([v, n]) => `<option value="${v}" ${v === d.purpose ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
       <td><select data-ds="${esc(d.name)}"><option value="">none</option>${(lib || []).map(o => `<option value="${o.slot}" ${o.slot === d.offer_slot ? 'selected' : ''}>${o.slot}. ${esc(o.name)}</option>`).join('')}</select></td>
       ${['max_pct', 'max_amount', 'expected_pct', 'min_order', 'min_gap_days'].map(k => `<td><input type="number" step="any" data-rule="${k}" data-rn="${esc(d.name)}" value="${d[k] ?? ''}" style="width:70px"></td>`).join('')}
-      <td class="mu">${esc(d.note || '')}</td></tr>`).join('') || '<tr><td colspan="9" class="mu">None yet: upload a Coupons and Discounts report.</td></tr>'}</table></div>
+      <td class="mu" style="white-space:normal">${esc(d.note || '')}${d.va_note ? `<div><span class="chip brass">Huward</span> ${esc(d.va_note)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="mu">None yet: upload a Coupons and Discounts report.</td></tr>'}</table></div>
     <p class="note">Rules drive Marketing › Discount checks. Leave a box blank for no rule. Any discount that takes the whole order to $0 is always flagged. "Order at least" is the price before the discount.</p>`;
   const save = async (name, patch) => { const { error } = await sb.from('discount_types').update({ ...patch, note: null, updated_at: new Date().toISOString() }).eq('org_id', S.org.id).eq('name', name); if (error) alert(error.message); };
   el.querySelectorAll('[data-dp]').forEach(x => x.onchange = () => save(x.dataset.dp, { purpose: x.value }));

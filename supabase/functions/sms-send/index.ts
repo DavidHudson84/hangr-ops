@@ -62,7 +62,10 @@ Deno.serve(async (req) => {
         await sb.from("sms_sends").update({ status: "sent", provider: "twilio", provider_sid: r.sid, sent_at: new Date().toISOString(), cost: s.cost_per_sms * segs, error: null }).eq("id", m.id);
         sent++;
       } catch (e) {
-        await sb.from("sms_sends").update({ status: "failed", provider: "twilio", error: String((e as Error).message).slice(0, 300) }).eq("id", m.id);
+        const msg = String((e as Error).message);
+        await sb.from("sms_sends").update({ status: "failed", provider: "twilio", error: msg.slice(0, 300) }).eq("id", m.id);
+        // 21610: the person replied STOP to our number at some point, so Twilio blocks them. Put them on our list too.
+        if (msg.startsWith("21610")) await sb.from("sms_suppression").upsert({ org_id: s.org_id, mobile: m.mobile, reason: "Replied STOP (blocked by Twilio)", source: "twilio" }, { onConflict: "org_id,mobile", ignoreDuplicates: true });
         failed++;
       }
     }
