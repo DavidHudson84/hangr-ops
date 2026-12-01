@@ -66,11 +66,9 @@ async function mkReferrals(el) {
 }
 
 async function mkReviews(el) {
-  const [{ data: rep, error }, { data: recent }] = await Promise.all([
-    sb.rpc('review_report', { p_org: S.org.id, p_days: 90 }),
-    sb.from('reviews_log').select('*').eq('org_id', S.org.id).order('created_at', { ascending: false }).limit(50)]);
+  const { data: rep, error } = await sb.rpc('review_report', { p_org: S.org.id, p_days: 90 });
   if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
-  const stores = rep || [], sName = Object.fromEntries(S.stores.map(s => [s.id, s.name]));
+  const stores = rep || [];
   const tot = k => stores.reduce((a, r) => a + (+r[k] || 0), 0);
   el.innerHTML = `
   <div class="tiles">
@@ -82,31 +80,69 @@ async function mkReviews(el) {
     ${stores.map(r => `<tr><td>${esc(r.store)}</td><td style="text-align:left"><input data-url="${r.store_id}" value="${esc(r.url || '')}" placeholder="https://g.page/r/…/review" style="width:280px"></td>
       <td>${num(r.asks)}</td><td>${num(r.reviews)}</td><td>${r.asks ? (r.reviews / r.asks * 100).toFixed(1) : '–'}</td><td>${r.avg_rating ?? '–'}</td></tr>`).join('')}
   </table></div><p class="note">The review ask goes out from the automated flows after a collection, only for stores with a link here. A store without a link gets no asks.</p></div>
-  <div class="grid g2">
-    <div class="card"><h2>Log a review</h2>
-      <div class="row"><select id="rvStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
-        <select id="rvRating">${[5, 4, 3, 2, 1].map(n => `<option>${n}</option>`).join('')}</select><span class="note">stars</span></div>
-      <label>Link to the review (optional)</label><input id="rvLink" style="width:100%">
-      <label>Who and notes (optional)</label><input id="rvNote" style="width:100%" placeholder="e.g. Jane S., mentioned the wedding dress">
-      <div class="row" style="margin-top:8px"><button class="btn" id="rvLog">Log review</button><span id="rvMsg" class="note"></span></div>
-      <p class="note">Google doesn't give us new reviews automatically, so log them as they come in (Google Business Profile app, Reviews). Anything 3 stars or under should get a reply the same day.</p></div>
-    <div class="card"><h2>Recent reviews</h2><div class="scroll"><table>
-      <tr><th>Logged</th><th>Store</th><th>Stars</th><th style="text-align:left">Notes</th></tr>
-      ${(recent || []).map(v => `<tr><td>${fmtD(String(v.created_at).slice(0, 10))}</td><td>${esc(sName[v.store_id] || '')}</td><td class="${v.rating <= 3 ? 'dn' : ''}">${v.rating ?? '–'}</td>
-        <td style="text-align:left;white-space:normal">${v.link ? `<a href="${esc(v.link)}" target="_blank" rel="noopener">view</a> ` : ''}${esc(v.notes || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">None logged yet.</td></tr>'}
-    </table></div></div>
-  </div>`;
+  <div id="rvBox"></div>`;
+  await reviewLogger($('#rvBox'));
   el.querySelectorAll('[data-url]').forEach(i => i.onchange = async () => {
     const v = i.value.trim();
     if (v && !/^https:\/\//.test(v)) { alert('The link must start with https://'); return; }
     const { error } = await sb.from('stores').update({ google_review_url: v || null }).eq('id', i.dataset.url);
     if (error) alert(error.message);
   });
+}
+
+// Log a review + thank-you text. Used by Marketing > Reviews (admin) and the VA's Reviews page.
+const RV_THANKS = { queued: 'thank-you text queued', sent: 'thank-you text sent', delivered: 'thank-you text sent', suppressed: 'not sent: customer opted out', no_mobile: 'not sent: no mobile on file', failed: 'text failed' };
+async function reviewLogger(box) {
+  const { data: recent, error } = await sb.rpc('review_recent', { p_org: S.org.id, p_limit: 60 });
+  if (error) { box.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' });
+  const thanksTxt = v => v.sms ? (RV_THANKS[v.sms] || v.sms) : v.thanks ? (RV_THANKS[v.thanks] || v.thanks.replace(/^skipped: /, 'no text: ')) : '';
+  box.innerHTML = `<div class="grid g2">
+    <div class="card"><h2>Log a review</h2>
+      <div class="row"><select id="rvStore">${S.stores.filter(s => s.active && (!s.channel || s.channel === 'retail')).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+        <select id="rvRating">${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${n} star${n > 1 ? 's' : ''}</option>`).join('')}</select>
+        <input type="date" id="rvDate" value="${today}" max="${today}" title="Date of the review"></div>
+      <label>Name on the review (as Google shows it)</label><input id="rvName" style="width:100%" placeholder="e.g. Jane Smith" autocomplete="off">
+      <div id="rvMatch" style="margin-top:6px"></div>
+      <label>Link to the review (optional)</label><input id="rvLink" style="width:100%" placeholder="https://…">
+      <label>Notes (optional)</label><input id="rvNote" style="width:100%" placeholder="e.g. mentioned the wedding dress, or what went wrong">
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="rvThank" checked style="width:auto"> Text the customer a thank-you (3 stars and up, customer picked above)</label>
+      <div class="row" style="margin-top:8px"><button class="btn" id="rvLog">Log review</button><span id="rvMsg" class="note"></span></div>
+      <p class="note">Check Google reviews for every store each morning and log each new one here. Pick the matching customer so the thank-you text reaches them. 1 or 2 stars: no text, and tell David the same day.</p></div>
+    <div class="card"><h2>Recent reviews</h2><div class="scroll"><table>
+      <tr><th>Review date</th><th>Store</th><th>Stars</th><th>Reviewer</th><th>Customer</th><th>Thank-you</th><th>Notes</th></tr>
+      ${(recent || []).map(v => `<tr><td>${fmtD(v.review_date || String(v.created_at).slice(0, 10))}</td><td>${esc(v.store)}</td><td class="${v.rating <= 2 ? 'dn' : ''}">${v.rating ?? '–'}</td>
+        <td>${esc(v.reviewer || '')}</td><td>${esc(v.customer || '')}</td><td>${esc(thanksTxt(v))}</td>
+        <td style="white-space:normal">${v.link ? `<a href="${esc(v.link)}" target="_blank" rel="noopener">view</a> ` : ''}${esc(v.notes || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">None logged yet.</td></tr>'}
+    </table></div></div></div>`;
+  let picked = null, tm;
+  const showMatches = async () => {
+    const q = $('#rvName').value.trim(); picked = null;
+    if (q.length < 2) { $('#rvMatch').innerHTML = ''; return; }
+    const { data, error } = await sb.rpc('review_match', { p_org: S.org.id, p_store: $('#rvStore').value, p_q: q });
+    if (q !== $('#rvName').value.trim()) return;
+    if (error) { $('#rvMatch').innerHTML = `<span class="err">${esc(error.message)}</span>`; return; }
+    $('#rvMatch').innerHTML = (data || []).length ? `<div class="note">Pick the customer. "Review ask sent" means we texted them for a review in the last 60 days, so it's most likely them.</div>
+      ${data.map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="radio" name="rvCust" value="${c.id}" style="width:auto">
+        ${esc(c.name)} · ${esc(c.store)} · mobile ${esc(c.mobile || 'none')} · last order ${c.last_order ? fmtD(c.last_order) : '–'}${c.asked ? ' · <span class="chip ok">review ask sent</span>' : ''}</label>`).join('')}
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="radio" name="rvCust" value="" checked style="width:auto"> Can't tell which one (log it, no text)</label>`
+      : '<div class="note">No customer with that name. The review still gets logged, just without a text.</div>';
+    $('#rvMatch').querySelectorAll('[name=rvCust]').forEach(r => r.onchange = () => { picked = r.value || null; });
+  };
+  $('#rvName').oninput = () => { clearTimeout(tm); tm = setTimeout(showMatches, 350); };
+  $('#rvStore').onchange = showMatches;
   $('#rvLog').onclick = async () => {
-    const link = $('#rvLink').value.trim();
+    const link = $('#rvLink').value.trim(), rating = +$('#rvRating').value;
     if (link && !/^https:\/\//.test(link)) { $('#rvMsg').innerHTML = '<span class="err">The link must start with https://</span>'; return; }
-    const { error } = await sb.from('reviews_log').insert({ org_id: S.org.id, store_id: $('#rvStore').value, rating: +$('#rvRating').value, link: link || null, notes: $('#rvNote').value.trim() || null, logged_by: S.user.id });
+    if (!$('#rvName').value.trim()) { $('#rvMsg').innerHTML = '<span class="err">Type the name on the review</span>'; return; }
+    const thank = $('#rvThank').checked && rating >= 3 && !!picked;
+    if (thank && !confirm('Log this review and text the customer a thank-you?')) return;
+    $('#rvLog').disabled = true;
+    const { data, error } = await sb.rpc('review_log', { p_org: S.org.id, p_store: $('#rvStore').value, p_rating: rating, p_reviewer: $('#rvName').value.trim(),
+      p_review_date: $('#rvDate').value || null, p_link: link || null, p_notes: $('#rvNote').value.trim() || null, p_customer: picked, p_thank: thank });
+    $('#rvLog').disabled = false;
     if (error) { $('#rvMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`; return; }
-    mkReviews(el);
+    await reviewLogger(box);
+    $('#rvMsg').textContent = 'Logged' + (data && data.thanks ? ', ' + (RV_THANKS[data.thanks] || data.thanks) : rating <= 2 ? '. Tell David about this one today.' : '.');
   };
 }

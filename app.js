@@ -90,6 +90,7 @@ async function setOrg(org) {
 }
 
 const ICON = {
+  reviews: '<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/>',
   group: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   store: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM9.5 20v-5h5v5"/>',
   customers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/>',
@@ -117,6 +118,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (isVA()) m.push({ key: 'marketing', label: '$200 draw', href: '#/draw', match: ['#/draw'] });
+  if (isVA()) m.push({ key: 'reviews', label: 'Reviews', href: '#/reviews', match: ['#/reviews'] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
@@ -512,6 +514,11 @@ async function drawView() {
   await mkLoyalty($('#mk'));
 }
 
+async function reviewsView() {
+  app.innerHTML = `<div class="row ph"><h1 class="pt"><small>Marketing</small>Google reviews</h1></div><div id="rvBox"></div>`;
+  await reviewLogger($('#rvBox'));
+}
+
 /* ---------- routing ---------- */
 function route(keep) {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -520,6 +527,7 @@ function route(keep) {
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
   if (h[0] === 'draw' && (isVA() || canEdit())) return go(drawView);
+  if (h[0] === 'reviews' && (isVA() || canEdit())) return go(reviewsView);
   if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
   if (h[0] === 'accounts' && isAdmin()) return go(accountsView, h[1]);
   if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2], h[3]);
