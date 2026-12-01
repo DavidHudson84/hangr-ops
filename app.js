@@ -119,6 +119,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (isVA()) m.push({ key: 'marketing', label: 'Daily jobs', href: '#/va/health', match: ['#/va', '#/draw', '#/reviews'], def: '#/va/health', alias: { '#/draw': '#/va/draw', '#/reviews': '#/va/reviews' }, kids: [{ items: VA_TABS.map(([k, t]) => [`#/va/${k}`, t]) }] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
+  if (isViewer()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/health', match: ['#/admin'], def: '#/admin/health', kids: [{ items: [['#/admin/health', 'Data health']] }] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
 }
@@ -525,6 +526,7 @@ function route(keep) {
   if (h[0] === 'customer' && h[1]) return go(customerView, h[1]);
   if (h[0] === 'list' && h[1] && h[2]) return go(custListView, h[1], h[2]);
   if (h[0] === 'admin' && canEdit()) return go(adminView, h[1]);
+  if (h[0] === 'admin' && isViewer()) return go(adminView, 'health'); // view only: Data health is the one admin page
   if (h[0] === 'group' && isAdmin()) return go(groupView, h[1]);
   if (isAdmin()) return go(groupView);
   const s = myStores()[0]; if (s) { location.hash = `#/store/${s.code}`; return; }

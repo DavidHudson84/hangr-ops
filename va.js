@@ -19,8 +19,9 @@ async function vaHealth(el) {
   const { data: h, error } = await sb.rpc('data_health', { p_org: S.org.id });
   if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const ls = h.last_sunday, base = isVA() ? '#/va' : null;
-  const link = (tab, adminHref) => base ? `${base}/${tab}` : adminHref;
-  const tile = (l, v, d, href, warn) => `<a class="tile" href="${href}" style="text-decoration:none"><div class="l">${l}</div><div class="v ${warn ? 'dn' : ''}">${v}</div><div class="d mu">${d}</div></a>`;
+  // view-only logins can't open the admin pages behind some tiles, so those tiles don't link
+  const link = (tab, adminHref) => base ? `${base}/${tab}` : (isViewer() && adminHref.startsWith('#/admin/') ? null : adminHref);
+  const tile = (l, v, d, href, warn) => { const t = href ? 'a' : 'div'; return `<${t} class="tile" ${href ? `href="${href}"` : ''} style="text-decoration:none"><div class="l">${l}</div><div class="v ${warn ? 'dn' : ''}">${v}</div><div class="d mu">${d}</div></${t}>`; };
   const dom = new Date().getDate();
   el.innerHTML = `
   <div class="tiles">
