@@ -128,7 +128,10 @@ const flowTxt = d => d.skipped ? d.skipped : Object.entries(d).filter(([k]) => !
 
 /* ---------- loyalty ---------- */
 async function mkLoyalty(el) {
-  const { data: picks } = await sb.from('loyalty_picks').select('*, customers(full_name, mobile, lifetime_spend)').eq('org_id', S.org.id).order('month', { ascending: false }).order('kind').limit(60);
+  const [{ data: picks }, { data: past }] = await Promise.all([
+    sb.from('loyalty_picks').select('*, customers(full_name, mobile, lifetime_spend)').eq('org_id', S.org.id).order('month', { ascending: false }).order('kind').limit(60),
+    sb.from('loyalty_past_winners').select('*').eq('org_id', S.org.id).order('month', { ascending: false })]);
+  const pastUn = (past || []).filter(w => !w.customer_id).length;
   const sn = id => S.stores.find(s => s.id === id)?.name || '';
   const months = [...new Set((picks || []).map(p => p.month))];
   el.innerHTML = `<div class="card"><h2>$200 monthly draw and top-10% free order <small>one of each per store, South Kingsville excluded</small></h2>
@@ -140,7 +143,38 @@ async function mkLoyalty(el) {
         <td>${p.customer_id ? (isAdmin() ? `<a target="_blank" rel="noopener" href="#/customer/${p.customer_id}">${esc(p.customers?.full_name || '')}</a>` : esc(p.customers?.full_name || '')) : '<span class="mu">nobody eligible</span>'}</td><td>${esc(p.customers?.mobile || '')}</td><td>${money(p.customers?.lifetime_spend)}</td><td>${num(p.eligible)}</td><td>${statusChip(p.status)}</td>
         <td>${p.status === 'pending' && p.customer_id ? `<button class="btn ghost" style="padding:2px 8px" data-redraw="${p.id}">Redraw</button> <button class="btn" style="padding:2px 8px" data-conf="${p.id}">Confirm</button>` : ''}
           ${p.status === 'confirmed' ? `<label style="display:inline;margin:0"><input type="checkbox" data-ct="${p.id}" ${p.contacted_at ? 'checked' : ''}> contacted</label> <label style="display:inline;margin:0"><input type="checkbox" data-cr="${p.id}" ${p.credit_applied_at ? 'checked' : ''}> ${p.kind === 'draw' ? 'credit applied' : 'discount given'}</label>` : ''}</td></tr>`).join('')}
-    </table></div>`).join('') || '<p class="note" style="margin-top:12px">No picks yet.</p>'}</div>`;
+    </table></div>`).join('') || '<p class="note" style="margin-top:12px">No picks yet.</p>'}</div>
+    <div class="card"><h2>Earlier winners <small>${num(past?.length || 0)} on the list${pastUn ? `, ${num(pastUn)} not matched to a customer` : ''}</small></h2>
+    <p class="note">Anyone who won either prize in the 12 months before a draw month can't be picked again. Winners confirmed here count automatically. For winners from before Hangr Ops, upload a spreadsheet once with the columns <b>Month</b> (e.g. Mar 2026), <b>Store</b>, <b>Prize</b> ($200 or Free order), <b>Name</b> and <b>Mobile</b>. Uploading again replaces the earlier list. Any winner not yet confirmed who is on the list is redrawn straight away.</p>
+    <div class="row"><button class="btn ghost" id="pwTpl">Download blank sheet</button><input type="file" id="pwFile" accept=".xlsx,.xls,.csv"><span id="pwMsg" class="note"></span></div>
+    ${past?.length ? `<div class="scroll" style="margin-top:10px"><table><tr><th>Month</th><th>Store</th><th>Prize</th><th>Name</th><th>Mobile</th><th>Matched</th></tr>
+      ${past.map(w => `<tr><td>${new Date(w.month + 'T00:00:00').toLocaleDateString('en-AU', { month: 'short', year: 'numeric' })}</td><td>${esc(sn(w.store_id))}</td><td>${w.kind === 'draw' ? '$200 credit' : 'Free order'}</td><td>${esc(w.name || '')}</td><td>${esc(w.mobile || '')}</td><td>${w.customer_id ? 'yes' : '<span class="chip bad">no</span>'}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  $('#pwTpl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['Month,Store,Prize,Name,Mobile\nMar 2026,Seddon,$200,Jane Smith,0400 000 000\n'], { type: 'text/csv' })); a.download = 'earlier-winners.csv'; a.click(); };
+  $('#pwFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; $('#pwMsg').textContent = 'Reading…';
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false, dateNF: 'mmm yyyy' });
+      const key = (r, k) => { const m = Object.keys(r).find(x => x.trim().toLowerCase().startsWith(k)); return m ? String(r[m]).trim() : ''; };
+      const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      const toMonth = s => { const t = String(s).trim().toLowerCase(); let m, y;
+        let x = t.match(/([a-z]{3})[a-z]*[\s\-\/]*'?(\d{2,4})/); if (x && MON.includes(x[1])) { m = MON.indexOf(x[1]) + 1; y = +x[2]; }
+        else if ((x = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))) { m = +x[2]; y = +x[3]; }
+        else if ((x = t.match(/^(\d{1,2})[\/\-](\d{2,4})$/))) { m = +x[1]; y = +x[2]; }
+        else if ((x = t.match(/^(\d{4})-(\d{1,2})/))) { y = +x[1]; m = +x[2]; }
+        if (!m || m > 12 || !y) return null; if (y < 100) y += 2000; return `${y}-${String(m).padStart(2, '0')}-01`; };
+      const out = [], bad = [];
+      rows.forEach((r, i) => { const m = toMonth(key(r, 'month')), name = key(r, 'name'), mob = key(r, 'mobile'); if (!name && !mob) return;
+        if (!m) bad.push(i + 2); else out.push({ month: m, store: key(r, 'store'), prize: key(r, 'prize'), name, mobile: mob }); });
+      if (bad.length) { $('#pwMsg').innerHTML = `<span class="err">Can't read the month on row ${bad.join(', ')}. Use e.g. "Mar 2026".</span>`; return; }
+      if (!out.length) { $('#pwMsg').innerHTML = '<span class="err">No winners found in that file.</span>'; return; }
+      if (!confirm(`Load ${out.length} earlier winners? This replaces any list loaded before.`)) return;
+      const { data, error } = await sb.rpc('loyalty_past_winners_load', { p_org: S.org.id, p_rows: out });
+      if (error) { $('#pwMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`; return; }
+      alert(`Loaded ${data.loaded}: ${data.matched} matched to a customer.` + (data.unmatched.length ? `\n\nNot matched (check the mobile): ${data.unmatched.map(u => u.name || u.mobile).join(', ')}` : '') + (data.redrawn.length ? `\n\nRedrawn because the winner had already won: ${data.redrawn.map(x => `${x.store} ${x.kind === 'draw' ? '$200' : 'free order'}`).join(', ')}` : ''));
+      mkLoyalty(el);
+    } catch (err) { $('#pwMsg').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  };
   $('#lPrep').onclick = async () => { const { data, error } = await sb.rpc('loyalty_prepare', { p_org: S.org.id, p_month: null }); if (error) $('#lMsg').textContent = error.message; else if (data.waiting) $('#lMsg').textContent = data.waiting; else mkLoyalty(el); };
   el.querySelectorAll('[data-redraw]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('loyalty_redraw', { p_pick: b.dataset.redraw }); if (error) alert(error.message); mkLoyalty(el); });
   el.querySelectorAll('[data-conf]').forEach(b => b.onclick = async () => { if (!confirm('Confirm this winner and queue their text?')) return; const { error } = await sb.rpc('loyalty_confirm', { p_pick: b.dataset.conf }); if (error) alert(error.message); mkLoyalty(el); });
