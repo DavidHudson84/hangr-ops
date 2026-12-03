@@ -84,6 +84,7 @@
     /* ---------- the forecast behind the roster plan and the yearly comparison ---------- */
     const STREAM_SECS = { shirts: ['shirts'], dry_cleaning: ['dc_production', 'pressing'], wash_fold: ['wash_fold'] };
     function labourWeeks(pred) { const m = new Map(); for (const r of T.v_labour_week) if (pred(r)) { const o = m.get(r.week_end) || { h: 0, c: 0, sal: 0 }; o.h += +r.hours; o.c += +r.cost; o.sal += +r.salaried_cost; m.set(r.week_end, o); } return m; }
+    const last4 = weekMap => ({ value: sumWeeks(weekMap, ASOF - 21, ASOF) / 4, base: 0, trend: 1 });
     function forecast(weekMap, weekEndDay) {
       const lyWe = weekEndDay - 364;
       const five = [-14, -7, 0, 7, 14].map(k => weekMap.get(isoOf(lyWe + k)) || 0);
@@ -241,6 +242,25 @@
     }
 
     /* ================================ the RPCs ================================ */
+    /* ---------- made-up rows for the VA's daily jobs (built once, changed in place by the screens) ---------- */
+    const vaRng = M.makeRng('va-jobs');
+    const recentRetail = () => M.customers.filter(c => !c.commercial && c.row && c.row.days_since < 365);
+    const demoReplies = () => memo('replies', () => {
+      const texted = T.sms_sends.filter(s => s.customer_id && s.status === 'sent' && s._d >= TODAY - 20 && s._d <= TODAY).sort((a, b) => b._d - a._d);
+      const BODIES = [['reply', 'Thanks! Is the 20% off good on doonas too?'], ['reply', 'Hi, can I pick up after 6 on Thursday?'], ['stop', 'STOP'], ['reply', 'Lovely, thank you. My suit came up beautifully.'], ['reply', 'Wrong number, sorry. I don\'t know a Matilda'], ['reply', 'Do you do wedding dress preservation? Need a quote'], ['reply', 'Is Kangaroo Flat open on Sunday?'], ['reply', 'Thank you!']];
+      return BODIES.map(([kind, body], i) => { const s = texted[(i * 7) % texted.length]; const c = s && CB.get(s.customer_id); const at = (s ? s._d : TODAY - 1) + (i % 2);
+        return { id: 'rp' + i, customer_id: s?.customer_id || null, customer: c?.full_name || null, store: s ? storeName(c?.store_id) : '', from: s ? s.mobile.replace(/^\+61/, '0') : '0491570001', received_at: M.stamp(Math.min(at, TODAY), 9 + i, 5 * i), kind, dnc: false, body,
+          our_text: s?.body || null, our_text_at: s ? M.stamp(s._d, 11, 4) : null, status: i < 5 && kind === 'reply' ? 'open' : 'done', note: i >= 5 ? 'Rang back, booked in for Friday' : null, handled_at: i >= 5 ? M.stamp(Math.min(at + 1, TODAY), 10, 30) : null }; });
+    });
+    const demoFixups = () => memo('fixups', () => {
+      const rows = recentRetail().filter(c => !c.mobile || vaRng() < .006).slice(0, 23).map((c, i) => ({ customer_id: c.id, name: c.full, store: c.st.name, last_order: c.row.last_order, orders_12m: c.row.orders_12m ?? c.row.order_count, problem: !c.mobile ? (i % 4 === 0 ? 'bad_mobile' : 'no_mobile') : 'text_failed', shown: !c.mobile ? (i % 4 === 0 ? '5443 2210' : '') : c.mobile, detail: c.mobile ? 'Twilio: number not in service' : null }));
+      return { total: rows.length, rows };
+    });
+    const demoCodes = () => memo('codes', () => ({
+      discounts: [{ name: 'Staff family 15%', first_seen: isoOf(ASOF - 6), uses: 4, amount: 38.6, purpose: 'unsorted', va_note: '' }, { name: 'Formal 20% (Spring)', first_seen: isoOf(ASOF - 13), uses: 19, amount: 214.5, purpose: 'unsorted', va_note: 'Spring racing text offer, October' }, ...T.discount_types.slice(0, 3).map(d => ({ name: d.name, first_seen: d.first_seen, uses: 20 + d.name.length, amount: r2(d.name.length * 11.3), purpose: d.purpose, va_note: '' }))],
+      services: [{ name: 'Sneaker clean', channel: 'retail', lines: 11, sales: 418, confirmed: false, va_note: '' }, { name: 'Gown preservation box', channel: 'retail', lines: 2, sales: 330, confirmed: false, va_note: 'Wedding dress boxed after cleaning' }, ...SERVICES.map(s => ({ name: s.name, channel: s.channel, lines: 0, sales: 0, confirmed: true, va_note: '' }))],
+    }));
+
     const R = {
       security_settings: () => ({ require_mfa: false }),
 
@@ -459,7 +479,67 @@
 
       account_health: () => memo('acc', accountHealth),
 
-      forecast_accuracy: () => [],
+      // forecast accuracy: made-up 52-week results for each series and method (the real one is logged weekly)
+      mfa_fresh: () => true,
+      forecast_accuracy: () => {
+        const SER = { retail_total: [11.8, 8.9, 13.4, 9.6, 8.7], pcs_shirts: [9.4, 7.2, 12.1, 7.9, 7.0], pcs_dry_cleaning: [12.6, 9.1, 15.8, 11.2, 9.8], pcs_wash_fold: [31.5, 24.8, 33.0, 27.4, 25.9], main_st: [12.9, 10.1, 14.2, 10.4, 9.9], kangaroo_flat: [14.8, 11.6, 16.9, 12.3, 11.4], strathdale: [22.4, 15.7, 24.9, 19.6, 17.0] };
+        const METH = ['last_week', 'last_4_weeks', 'same_week_ly', 'ly_x_trend', 'blend'];
+        const out = [];
+        for (const [series, miss] of Object.entries(SER)) METH.forEach((method, i) => { const m = miss[i]; out.push({ series, method, avg_miss_pct: m, within_10_pct: Math.max(8, Math.round(100 - m * 3.4)), bias_pct: +(((series.length + i) % 5 - 2) * 0.9).toFixed(1), weeks: 52, live_weeks: 1 }); });
+        return out;
+      },
+      // the repairs team works from Main Street: every store's repair sales against repair wages, totals only
+      repairs_totals: ({ p_from, p_to }) => {
+        const isRep = r => SVC[r.service]?.section === 'alterations';
+        const wk = new Map(), bs = new Map();
+        for (const r of T.v_sales_week) if (isRep(r) && r.week_end >= p_from && r.week_end <= p_to) { const o = wk.get(r.week_end) || { week_end: r.week_end, sales: 0, pieces: 0, hours: 0, cost: 0 }; o.sales += r.sales_gross / GST; o.pieces += r.pieces; wk.set(r.week_end, o); bs.set(r.store_id, (bs.get(r.store_id) || 0) + r.sales_gross / GST); }
+        for (const r of T.v_labour_week) if (r.section === 'alterations' && r.week_end >= p_from && r.week_end <= p_to) { const o = wk.get(r.week_end) || { week_end: r.week_end, sales: 0, pieces: 0, hours: 0, cost: 0 }; o.hours += +r.hours; o.cost += +r.cost; wk.set(r.week_end, o); }
+        return { weeks: [...wk.values()].sort((a, b) => a.week_end < b.week_end ? -1 : 1).map(w => ({ ...w, sales: r2(w.sales), hours: r2(w.hours), cost: r2(w.cost) })), by_store: [...bs.entries()].map(([id, v]) => ({ store: storeName(id), sales: r2(v) })).sort((a, b) => b.sales - a.sales) };
+      },
+
+      /* ---------- reviews, replies and the VA's daily jobs ---------- */
+      review_recent: ({ p_limit = 60 }) => T.reviews_log.slice().sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, p_limit).map(v => ({ ...v, store: storeName(v.store_id), customer: v.customer_id ? CB.get(v.customer_id)?.full_name || '' : '', sms: v.sms || null })),
+      review_match: ({ p_store, p_q }) => {
+        const q = String(p_q || '').toLowerCase().trim(); if (q.length < 2) return [];
+        const asked = new Set(T.sms_sends.filter(s => s.category === 'review' && s._d >= TODAY - 60).map(s => s.customer_id));
+        return M.customers.filter(c => !c.commercial && c.row && c.full.toLowerCase().includes(q)).map(c => ({ id: c.id, name: c.full, store: c.st.name, mobile: c.mobile ? c.mobile.slice(0, 4) + ' ••• ' + c.mobile.slice(-3) : null, last_order: c.row.last_order, asked: asked.has(c.id), _s: (asked.has(c.id) ? 0 : 2) + (c.st.id === p_store ? 0 : 1) }))
+          .sort((a, b) => a._s - b._s || (a.last_order < b.last_order ? 1 : -1)).slice(0, 8).map(({ _s, ...c }) => c);
+      },
+      review_log: ({ p_store, p_rating, p_reviewer, p_review_date, p_link, p_notes, p_customer, p_thank }) => {
+        const c = p_customer ? M.customers.find(x => x.id === p_customer) : null;
+        const thanks = p_thank && c ? (c.mobile ? 'queued' : 'no_mobile') : null;
+        T.reviews_log.push({ id: 'rv' + Date.now(), org_id: M.ORG_ID, store_id: p_store, customer_id: p_customer || null, rating: p_rating, reviewer: p_reviewer, review_date: p_review_date, thanks, link: p_link, notes: p_notes, logged_by: M.USER_ID, created_at: new Date().toISOString() });
+        return { thanks };
+      },
+      data_health: () => {
+        const ls = isoOf(ASOF), wk = k => isoOf(ASOF - k * 7);
+        const R = M.customers.filter(c => !c.commercial && c.row && c.row.days_since < 365);
+        return {
+          last_sunday: ls, replies_open: demoReplies().filter(r => r.status === 'open' && r.kind === 'reply').length,
+          reviews_7d: T.reviews_log.filter(v => String(v.created_at).slice(0, 10) >= isoOf(TODAY - 7)).length,
+          fixups: demoFixups().rows.length, codes_open: demoCodes().discounts.filter(d => !d.va_note).length + demoCodes().services.filter(s => !s.confirmed && !s.va_note).length,
+          referrals_uncredited: T.referrals.filter(r => r.status === 'logged').length, draw_pending: 0,
+          feeds: [
+            { label: 'Sales Incoming by service and order', loaded_to: ls, last_upload: '2026-11-23T10:12:00+11:00', missing: [] },
+            { label: 'Customer Orders', loaded_to: ls, last_upload: '2026-11-23T10:31:00+11:00', missing: [] },
+            { label: 'Coupons and Discounts', loaded_to: wk(1), last_upload: '2026-11-16T11:05:00+11:00', missing: [wk(10)] },
+          ],
+          thin_weeks: [], failed_uploads: [{ at: '2026-11-23T10:24:00+11:00', kind: 'discounts', file: 'Coupons and Discounts 16-22 Nov.xlsx', notes: 'Discounts ticked but the Paid + Active filter was off: re-run the report with both ticked.' }],
+          _n: R.length,
+        };
+      },
+      replies_list: ({ p_status = 'open' }) => demoReplies().filter(r => p_status === 'all' || r.status === p_status),
+      reply_set: ({ p_id, p_status, p_note }) => { const r = demoReplies().find(x => x.id === p_id); if (r) { r.status = p_status; r.note = p_note || r.note; r.handled_at = p_status === 'done' ? new Date().toISOString() : null; } return true; },
+      va_optouts: () => ({
+        optouts: T.sms_suppression.slice().sort((a, b) => a.opted_out_at < b.opted_out_at ? 1 : -1).map(o => ({ mobile: o.mobile.replace(/^\+61/, '0'), customer: M.customers.find(c => c.mobile && '+61' + c.mobile.slice(1) === o.mobile)?.full || '', at: o.opted_out_at, reason: o.reason })),
+        dnc: T.do_not_contact.map(d => { const c = M.customers.find(x => x.id === d.customer_id); return { customer: c?.full || '', store: c?.st.name || '', at: d.logged_at, reason: d.reason }; }),
+      }),
+      va_optout_add: ({ p_mobile, p_reason }) => { const d = String(p_mobile || '').replace(/\D/g, ''); if (!/^04\d{8}$/.test(d)) throw new Error('That doesn\'t look like an Australian mobile.'); T.sms_suppression.push({ org_id: M.ORG_ID, mobile: '+61' + d.slice(1), reason: p_reason || 'Added by hand', source: 'admin', opted_out_at: new Date().toISOString() }); return true; },
+      va_dnc_add: ({ p_customer, p_reason }) => { if (!T.do_not_contact.some(d => d.customer_id === p_customer)) T.do_not_contact.push({ org_id: M.ORG_ID, customer_id: p_customer, reason: p_reason || null, logged_by: 'karen@example.com.au', logged_at: new Date().toISOString() }); demoReplies().forEach(r => { if (r.customer_id === p_customer) r.dnc = true; }); return true; },
+      customer_fixups: () => demoFixups(),
+      customer_fixup_skip: ({ p_customer }) => { const f = demoFixups(); f.rows = f.rows.filter(r => r.customer_id !== p_customer); f.total = f.rows.length; return true; },
+      va_codes: () => demoCodes(),
+      va_code_note: ({ p_kind, p_name, p_note }) => { const d = demoCodes(); const row = (p_kind === 'discount' ? d.discounts : d.services).find(x => x.name === p_name); if (row) row.va_note = p_note; return true; },
       store_labour_totals: (a) => { const m = new Map();
         for (const r of T.v_labour_week) if (r.store_id === a.p_store && r.section !== 'alterations' && r.week_end >= a.p_from && r.week_end <= a.p_to) { const o = m.get(r.week_end) || { week_end: r.week_end, cost: 0, hours: 0 }; o.cost += +r.cost; o.hours += +r.hours; m.set(r.week_end, o); }
         return [...m.values()].sort((x, y) => x.week_end < y.week_end ? -1 : 1); },
@@ -476,24 +556,24 @@
         const tg = Object.fromEntries(T.roster_targets.map(r => [r.key, +r.value]));
         const streams = Object.entries(STREAM_SECS).map(([stream, secs]) => {
           const pcs = weeklyBy(r => SVC[r.service]?.section === stream, r => r.pieces), sal = weeklyBy(r => SVC[r.service]?.section === stream, r => r.sales_gross / GST);
-          const fp = forecast(pcs, wEnd), fs = forecast(sal, wEnd);
+          const useL4 = stream === 'dry_cleaning'; const fp = useL4 ? last4(pcs) : forecast(pcs, wEnd), fs = useL4 ? last4(sal) : forecast(sal, wEnd);
           const lab = labourWeeks(r => secs.includes(r.section) && !r.store_id);
           const l4 = [0, 7, 14, 21].map(k => lab.get(isoOf(ASOF - k)) || { h: 0, c: 0 }), last = lab.get(isoOf(ASOF)) || { h: 0, c: 0 };
           const h4 = sumBy(l4, x => x.h) / 4, c4 = sumBy(l4, x => x.c) / 4;
           const pn = tg['pph_normal_' + stream], pt = tg['pph_target_' + stream];
-          return { stream, basis: `same week last year ${Math.round(fp.base).toLocaleString('en-AU')} pieces, ${fp.trend >= 1 ? '+' : ''}${((fp.trend - 1) * 100).toFixed(0)}% trend`, pieces: Math.round(fp.value), sales: r2(fs.value), pph_normal: pn, pph_target: pt, need_normal: r2(fp.value / pn), need_target: r2(fp.value / pt), h4: r2(h4), hl: r2(last.h), cph: h4 ? r2(c4 / h4) : null };
+          return { stream, fc_method: useL4 ? 'last_4_weeks' : 'ly_x_trend', basis: useL4 ? `average of the last 4 weeks, ${Math.round(fp.value).toLocaleString('en-AU')} pieces` : `same week last year ${Math.round(fp.base).toLocaleString('en-AU')} pieces, ${fp.trend >= 1 ? '+' : ''}${((fp.trend - 1) * 100).toFixed(0)}% trend`, pieces: Math.round(fp.value), sales: r2(fs.value), pph_normal: pn, pph_target: pt, need_normal: r2(fp.value / pn), need_target: r2(fp.value / pt), h4: r2(h4), hl: r2(last.h), cph: h4 ? r2(c4 / h4) : null };
         });
         const overhead = ['plant_shared', 'delivery', 'admin'].map(st => { const lab = labourWeeks(r => r.section === st && !r.store_id); const l4 = [0, 7, 14, 21].map(k => lab.get(isoOf(ASOF - k)) || { h: 0, c: 0 }); const h4 = sumBy(l4, x => x.h) / 4; return { st, h4: r2(h4), hl: r2((lab.get(isoOf(ASOF)) || { h: 0 }).h), cph: h4 ? r2(sumBy(l4, x => x.c) / 4 / h4) : 0 }; });
         const locs = T.labour_locations;
         const stores = STORES.map(s => {
-          const sal = forecast(weeklyBy(r => r.store_id === s.id && r.channel === 'retail', r => r.sales_gross / GST), wEnd);
+          const sl4 = s.key === 'strath', sw = weeklyBy(r => r.store_id === s.id && r.channel === 'retail', r => r.sales_gross / GST), sal = sl4 ? last4(sw) : forecast(sw, wEnd);
           const myLocs = locs.filter(l => l.store_id === s.id && l.section === 'store_service').map(l => l.eh_location_id);
           const rost = T.labour_roster.filter(r => myLocs.includes(r.eh_location_id) && dn(r.work_date) >= wStart && dn(r.work_date) <= wEnd);
           const sh = T.v_labour_shift.filter(r => r.store_id === s.id && r.section === 'store_service' && dn(r.work_date) > ASOF - 28 && !r.flag);
           const nc = T.v_labour_nonclock.filter(r => r.store_id === s.id && r.section === 'store_service' && dn(r.work_date) > ASOF - 28);
           const h4 = sumBy(sh, r => +r.hours) / 4, c4 = sumBy(sh, r => +r.cost) / 4, salaried = sumBy(nc, r => +r.cost) / 4;
           const cph = h4 ? c4 / h4 : 32, budget = sal.value * (tg.store_wage_pct || 25) / 100 - salaried;
-          return { store_id: s.id, name: s.name, sales_fc: r2(sal.value), rostered: rost.length ? r2(sumBy(rost, r => +r.hours)) : null, h4: r2(h4), affordable: r2(Math.max(0, budget / cph)), salaried: salaried ? r2(salaried) : null, cph: r2(cph) };
+          return { store_id: s.id, name: s.name, fc_method: sl4 ? 'last_4_weeks' : 'ly_x_trend', sales_fc: r2(sal.value), rostered: rost.length ? r2(sumBy(rost, r => +r.hours)) : null, h4: r2(h4), affordable: r2(Math.max(0, budget / cph)), salaried: salaried ? r2(salaried) : null, cph: r2(cph) };
         });
         const intake = {}, wh = {};
         const oFrom = ASOF - 55;

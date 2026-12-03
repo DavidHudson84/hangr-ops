@@ -156,8 +156,8 @@ $('#nav').addEventListener('click', e => { if (e.target.closest('a')) document.b
 const LP_FEATURES = [
   ['Sales by store', 'Last week, the 12-week average and the same week last year, by service. One shop or several, with a group view once you have more than one. Retail and commercial work are kept apart.'],
   ['Customers', "Who's new, who's drifting and who has only been in once. Full lists you can sort, open and download."],
-  ['Marketing that shows its return', 'Six offers a year plus welcome, lapsing and win-back texts. A 10% hold-back group shows the extra sales each text caused, against what it cost.'],
-  ['Labour and rostering', 'Wage % for each store, and by section if you run a plant: pieces per labour hour, and a roster plan built from the forecast for the week ahead.'],
+  ['Marketing that shows its return', 'Six offers a year plus welcome, lapsing and win-back texts. A 10% hold-back group shows the extra sales each text caused, against what it cost. Customer replies come into one inbox, and each new Google review is logged and the customer thanked.'],
+  ['Labour and rostering', 'Wage % for each store, and by section if you run a plant: pieces per labour hour, and a roster plan built from the forecast for the week ahead, with a running check of how close each forecast came.'],
   ['Org chart and role cards', 'Every position, who holds it, the FTE the job needs against the hours you pay for, and what it costs each week.'],
   ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet.'],
   ['Figures you can trust', "Every weekly file is checked before it loads and locked once it's in, so last month's numbers never quietly change."],

@@ -25,6 +25,9 @@
   const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const TEXT = [
     [/Wash & fold also counts the linen and uniform customers billed straight from Xero.*?so the week can swing with invoicing\./s, ''],
+    [/Dry cleaning, The Butler and South Kingsville use the average/g, 'Dry cleaning and Strathdale use the average'],
+    [/ \(Shoe Repairs goes to a cobbler and isn't included\)/g, ''],
+    [/from every store that sends its repairs here/g, 'from every store, all repaired in the Main Street workroom'],
     [/Shoe Repairs is left out because a cobbler does that work.*?count as Seddon counter\)\./s, 'Repair wages are the Alterations section: Rosa, who does every store\'s repairs from the Main Street workroom.'],
     [/Salaried staff \(Rhonda at Albert Park\)/g, 'Salaried staff (Tash at Main Street)'],
     [/ Restoration isn't in the plant total because its work comes by the job, not by the piece\./g, ''],
@@ -47,7 +50,7 @@
     [/Master Dry Cleaners/g, 'Main St Dry Cleaners'], [/Master DC/g, 'Main St DC'], [/MasterDC/g, 'MainStDC'],
     [/\bDavid\b/g, 'Karen'], [/\bJess\b/g, 'Tash'], [/\bPeri\b/g, 'Priya'], [/\bBaburam\b/g, 'Raj'],
   ];
-  const TRIGGER = /\$75|restoration|Restoration|Wash & fold also|Shoe Repairs is|Rhonda|shoe repairs|Annalise|OneDrive|MDC|Jim Hudson|Dennison|consulting arm|South Kingsville|store:albert_park|Huward|Master|David|Jess|Peri|Baburam/;
+  const TRIGGER = /The Butler|Shoe Repairs goes|sends its repairs here|\$75|restoration|Restoration|Wash & fold also|Shoe Repairs is|Rhonda|shoe repairs|Annalise|OneDrive|MDC|Jim Hudson|Dennison|consulting arm|South Kingsville|store:albert_park|Huward|Master|David|Jess|Peri|Baburam/;
   const fixText = t => { for (const [re, to] of TEXT) t = t.replace(re, to); return t; };
   function fix(root) {
     if (!root || root.nodeType !== 1 && root.nodeType !== 3) return;

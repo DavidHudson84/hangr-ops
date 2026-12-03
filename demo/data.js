@@ -828,7 +828,7 @@
 
     /* ---------- tables: org, stores, services ---------- */
     T.orgs = [{ id: ORG_ID, slug: 'main-st', name: 'Main St Dry Cleaners', timezone: 'Australia/Melbourne', sms_sender: 'MainStDC', created_at: '2026-10-01T09:00:00+10:00', orders_as_of: isoOf(ASOF), services_from: isoOf(D0), services_to: isoOf(ASOF) }];
-    T.stores = STORES.map((s, i) => ({ id: s.id, org_id: ORG_ID, code: s.code, name: s.name, channel: 'retail', active: true, in_group: true, sort: i + 1, google_review_url: s.key === 'strath' ? null : `https://g.page/r/mainstdc-${s.code.replace('_', '')}/review`, created_at: '2026-10-01T09:00:00+10:00', loyalty_enabled: true, labour_parent_id: null, repairs_in_house: true }));
+    T.stores = STORES.map((s, i) => ({ id: s.id, org_id: ORG_ID, code: s.code, name: s.name, channel: 'retail', active: true, in_group: true, sort: i + 1, google_review_url: s.key === 'strath' ? null : `https://g.page/r/mainstdc-${s.code.replace('_', '')}/review`, created_at: '2026-10-01T09:00:00+10:00', loyalty_enabled: true, labour_parent_id: null, repairs_in_house: true, repairs_hub: s.key === 'main' }));
     T.services = SERVICES.map(s => ({ org_id: ORG_ID, name: s.name, channel: s.channel, section: s.section, confirmed: true, offer_group: s.group, labour_exclude: false }));
     T.store_aliases = STORES.map(s => ({ org_id: ORG_ID, alias: 'Main St Dry Cleaners - ' + s.name, store_id: s.id }));
     T.platform_admins = [{ user_id: USER_ID }];
@@ -1061,6 +1061,7 @@
     const dncPeople = retail.filter(c => c.row && c.row.order_count > 6).slice(10, 13);
     T.do_not_contact = dncPeople.map((c, i) => ({ org_id: ORG_ID, customer_id: c.id, reason: ['Asked not to get offers', 'Complaint in October, resolved: no marketing', 'Family member of staff'][i], logged_by: 'karen@example.com.au', logged_at: stamp(dn('2026-10-02') + i * 19, 14, 10) }));
     T.loyalty_picks = loyaltyPicks;
+    T.loyalty_past_winners = [];
     // referrals
     const refRng = makeRng('referrals');
     const referrers = retail.filter(c => c.row && c.row.order_count >= 8 && c.row.days_since < 60);
@@ -1081,7 +1082,7 @@
     for (let i = 0; i < 38; i++) {
       const st = rvRng.weighted(STORES, [.55, .35, .1]), d = dn('2026-11-23') - Math.floor(i * 3.4) - rvRng.int(0, 2);
       const rating = rvRng.weighted([5, 4, 3, 2], [.74, .18, .05, .03]);
-      T.reviews_log.push({ id: uid.uuid(), org_id: ORG_ID, store_id: st.id, customer_id: null, rating, link: null, notes: rating <= 3 ? 'Long wait at the counter on Saturday. Replied same day.' : rvRng.pick(RV_NOTES) || null, logged_by: USER_ID, created_at: stamp(d, 15, rvRng.int(0, 59)) });
+      T.reviews_log.push({ id: uid.uuid(), org_id: ORG_ID, store_id: st.id, customer_id: null, rating, reviewer: `${rvRng.pick(FIRST_F.concat(FIRST_M))} ${rvRng.pick(LAST).charAt(0)}.`, review_date: isoOf(d), thanks: rating >= 3 && i < 8 ? (i % 3 ? 'sent' : 'no_mobile') : null, link: null, notes: rating <= 3 ? 'Long wait at the counter on Saturday. Replied same day.' : rvRng.pick(RV_NOTES) || null, logged_by: USER_ID, created_at: stamp(d, 15, rvRng.int(0, 59)) });
     }
     })();
     // flows' last runs
