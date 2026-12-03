@@ -50,8 +50,8 @@
      "block": "start"
     }
    ],
-   "say": "Each store has its own page, and a store manager who logs in sees only theirs. If you run one shop, this is your home screen. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales.",
-   "secs": 14.88
+   "say": "Each store has its own page, and a store co-ordinator who logs in sees only theirs. If you run one shop, this is your home screen. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales.",
+   "secs": 15.1
   },
   {
    "do": [
@@ -62,6 +62,16 @@
    ],
    "say": "Services shows what moved this week against the store's normal: shirts, dry cleaning, wedding gowns, doonas, each with orders, pieces and dollars per piece.",
    "secs": 9.58
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Repairs, all stores",
+     "block": "start"
+    }
+   ],
+   "say": "Main Street also takes in the repairs for every shop, so its page carries the repairs team on its own. About two and a half thousand dollars of repairs a week against the repairers' wages, around thirty percent.",
+   "secs": 11.69
   },
   {
    "do": [
@@ -239,6 +249,16 @@
    "secs": 8.09
   },
   {
+   "do": [
+    {
+     "hl": "h2:text=How good is the forecast",
+     "block": "start"
+    }
+   ],
+   "say": "And it keeps itself honest. Every forecast is checked against what actually came in. Across a year, all-stores retail lands within ten percent two weeks in three, and where another method does better, you can switch to it.",
+   "secs": 12.79
+  },
+  {
    "hash": "#/labour/org",
    "wait": "h2:text=Structure",
    "do": [
@@ -301,6 +321,37 @@
    "secs": 9.82
   },
   {
+   "hash": "#/marketing/replies",
+   "wait": "text=Anna Costa",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "When customers reply to a text, it lands here with the message they were answering. Someone rings them back or passes it to the store, then marks it done. Anyone who replies stop is taken off automatically.",
+   "secs": 12.14
+  },
+  {
+   "hash": "#/marketing/reviews",
+   "wait": "h2:text=Log a review",
+   "do": [
+    {
+     "hl": "h2:text=By store",
+     "block": "start"
+    },
+    {
+     "pause": 1800
+    },
+    {
+     "hl": "h2:text=Log a review",
+     "block": "center"
+    }
+   ],
+   "say": "Reviews shows how many review requests went out from each store and how many reviews came back. Each new Google review is logged against the customer, and three stars and up get a thank-you text.",
+   "secs": 10.82
+  },
+  {
    "hash": "#/marketing/loyalty",
    "wait": "h2:text=draw",
    "do": [
@@ -325,6 +376,26 @@
    "secs": 14.9
   },
   {
+   "hash": "#/admin/health",
+   "wait": "h2:text=Weekly uploads",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    },
+    {
+     "pause": 1800
+    },
+    {
+     "hl": "h2:text=Weekly uploads",
+     "block": "center"
+    }
+   ],
+   "say": "Data health is the admin's daily checklist: replies to answer, reviews to log, customer mobiles to fix, and whether every weekly report is in. Here the discounts report is a week behind, so it says due.",
+   "secs": 12.7
+  },
+  {
    "hash": "#/upload",
    "wait": "h2:text=My Clean POS exports",
    "do": [
@@ -345,8 +416,8 @@
      "block": "start"
     }
    ],
-   "say": "Then the screens update and the Monday emails go out the same day: one for each store manager, a marketing results email, and a labour email for the owner.",
-   "secs": 8.66
+   "say": "Then the screens update and the Monday emails go out the same day: one for each store, a marketing results email, and a labour email for the owner.",
+   "secs": 8.35
   },
   {
    "hash": "#/group",

@@ -47,7 +47,7 @@
      "block": "start"
     }
    ],
-   "say": "Each store has its own page, and a store manager who logs in sees only theirs. If you run one shop, this is your home screen. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales."
+   "say": "Each store has its own page, and a store co-ordinator who logs in sees only theirs. If you run one shop, this is your home screen. Main Street is up almost ten percent on the same week last year, and its counter wages are about twenty-two percent of sales."
   },
   {
    "do": [
@@ -57,6 +57,15 @@
     }
    ],
    "say": "Services shows what moved this week against the store's normal: shirts, dry cleaning, wedding gowns, doonas, each with orders, pieces and dollars per piece."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Repairs, all stores",
+     "block": "start"
+    }
+   ],
+   "say": "Main Street also takes in the repairs for every shop, so its page carries the repairs team on its own. About two and a half thousand dollars of repairs a week against the repairers' wages, around thirty percent."
   },
   {
    "do": [
@@ -220,6 +229,15 @@
    "say": "It checks each store's roster too, against the hours its forecast sales can carry. Anything over shows in hours and in dollars a week."
   },
   {
+   "do": [
+    {
+     "hl": "h2:text=How good is the forecast",
+     "block": "start"
+    }
+   ],
+   "say": "And it keeps itself honest. Every forecast is checked against what actually came in. Across a year, all-stores retail lands within ten percent two weeks in three, and where another method does better, you can switch to it."
+  },
+  {
    "hash": "#/labour/org",
    "wait": "h2:text=Structure",
    "do": [
@@ -277,6 +295,35 @@
    "say": "And the part most marketing skips. One customer in ten is held back from every send, so each message is measured by the extra sales it caused, against what it cost."
   },
   {
+   "hash": "#/marketing/replies",
+   "wait": "text=Anna Costa",
+   "do": [
+    {
+     "hl": "main .card",
+     "block": "start"
+    }
+   ],
+   "say": "When customers reply to a text, it lands here with the message they were answering. Someone rings them back or passes it to the store, then marks it done. Anyone who replies stop is taken off automatically."
+  },
+  {
+   "hash": "#/marketing/reviews",
+   "wait": "h2:text=Log a review",
+   "do": [
+    {
+     "hl": "h2:text=By store",
+     "block": "start"
+    },
+    {
+     "pause": 1800
+    },
+    {
+     "hl": "h2:text=Log a review",
+     "block": "center"
+    }
+   ],
+   "say": "Reviews shows how many review requests went out from each store and how many reviews came back. Each new Google review is logged against the customer, and three stars and up get a thank-you text."
+  },
+  {
    "hash": "#/marketing/loyalty",
    "wait": "h2:text=draw",
    "do": [
@@ -299,6 +346,25 @@
    "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has eight flagged orders and averages twenty-five percent off, against twenty-one for the store."
   },
   {
+   "hash": "#/admin/health",
+   "wait": "h2:text=Weekly uploads",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    },
+    {
+     "pause": 1800
+    },
+    {
+     "hl": "h2:text=Weekly uploads",
+     "block": "center"
+    }
+   ],
+   "say": "Data health is the admin's daily checklist: replies to answer, reviews to log, customer mobiles to fix, and whether every weekly report is in. Here the discounts report is a week behind, so it says due."
+  },
+  {
    "hash": "#/upload",
    "wait": "h2:text=My Clean POS exports",
    "do": [
@@ -318,7 +384,7 @@
      "block": "start"
     }
    ],
-   "say": "Then the screens update and the Monday emails go out the same day: one for each store manager, a marketing results email, and a labour email for the owner."
+   "say": "Then the screens update and the Monday emails go out the same day: one for each store, a marketing results email, and a labour email for the owner."
   },
   {
    "hash": "#/group",
