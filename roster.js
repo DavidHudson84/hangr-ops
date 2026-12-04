@@ -161,7 +161,7 @@ async function lbBuild(el, wkSel, scopeSel) {
         if (p?.bad) { bad.push(`${sname[id]} ${fmtD(d)}`); return; }
         if (!p) { if (cur) cur.eh_shift_id ? bad.push(`${sname[id]} ${fmtD(d)} is already in Employment Hero: delete it there first`) : del.push(cur.id); return; }
         const row = { eh_employee_id: id, eh_location_id: locId, start_at: `${d}T${p.s}:00`, end_at: p.e === '24:00' ? `${addDays(d, 1)}T00:00:00` : `${d}T${p.e}:00`, break_min: brkMin(p.min) };
-        if (!cur) ins.push({ ...row, org_id: S.org.id, week_start: wk, scope, work_date: d });
+        if (!cur) ins.push({ ...row, org_id: S.org.id, week_start: wk, scope, work_date: d, status: 'draft' });
         else if (rbTxt(cur.start_at, cur.end_at) !== rbTxt(row.start_at, row.end_at) || cur.eh_location_id !== locId || cur.break_min !== row.break_min) upd.push({ id: cur.id, ...row });
       });
     });
