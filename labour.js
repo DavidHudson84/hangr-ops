@@ -4,9 +4,9 @@
    Repairs: every store's repair sales against the repairers' wages (Seddon does the group's repairs).
    Dr Drapes: weekly wage % (Drapr value of work finished, Xero billed for rolling figures).
    Sections: home section per person, per-shift moves, location mapping sign-off.
-   Labour comes from Employment Hero (read-only, daily pull); nothing here writes back to it. */
+   Labour comes from Employment Hero (daily pull). The only write back is the Roster builder (roster.js), which sends unpublished draft shifts. */
 
-const LB_TABS = [['plant', 'Plant'], ['stores', 'Stores'], ['repairs', 'Repairs'], ['roster', 'Roster plan'], ['drdrapes', 'Dr Drapes'], ['sections', 'Sections'], ['org', 'Org chart']];
+const LB_TABS = [['plant', 'Plant'], ['stores', 'Stores'], ['repairs', 'Repairs'], ['roster', 'Roster plan'], ['build', 'Roster builder'], ['drdrapes', 'Dr Drapes'], ['sections', 'Sections'], ['org', 'Org chart']];
 const SECTION_NAMES = {
   shirts: 'Shirts', pressing: 'Pressing / finishing', dc_production: 'Dry cleaning production', wash_fold: 'Wash & fold / DRYZ',
   restoration: 'Restoration', plant_shared: 'Plant shared (front desk, scanning, juniors, management)', delivery: 'Delivery / drivers',
@@ -45,7 +45,7 @@ async function labourView(tab = 'plant', arg, arg2) {
   <div class="row ph"><h1 class="pt"><small>Labour</small>${esc(tab === 'role' ? 'Role card' : tab === 'week' ? 'Week detail' : tab === 'store' ? 'Store week by week' : (LB_TABS.find(t => t[0] === tab) || LB_TABS[0])[1])}</h1><span class="sp"></span>
     <span class="note">Employment Hero, pulled daily at 6:15am. Cost = wages + super. WorkCover not included.</span></div>
   <div id="lb"><p class="note">Loading…</p></div>`;
-  const fn = { plant: lbPlant, stores: lbStores, repairs: lbRepairs, roster: lbRoster, drdrapes: lbDrd, sections: lbSections, org: lbOrg, role: lbRole, week: lbWeek, store: lbStoreWeeks }[tab] || lbPlant;
+  const fn = { plant: lbPlant, stores: lbStores, repairs: lbRepairs, roster: lbRoster, build: lbBuild, drdrapes: lbDrd, sections: lbSections, org: lbOrg, role: lbRole, week: lbWeek, store: lbStoreWeeks }[tab] || lbPlant;
   await fn($('#lb'), arg, arg2);
 }
 
