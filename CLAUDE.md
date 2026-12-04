@@ -214,3 +214,18 @@ Deploy rule learnt the hard way: run `node --check` on all six scripts concatena
 **A/B tests and the 3rd-visit rule (28 Nov 2026, migrations 0033-0036):** `app.segments` and the screen counter know emojis/curly quotes switch a text to 70 per part. Offers can carry `variants_b` + `ab_label`; `offer_approve` splits each wave 50/50 by `app.ab_arm(cycle, customer)`, template keys end _a/_b and `sms_sends.ab` records it; `v_sms_outcomes` gains `ab` and `opted_out` (suppressed within 14 days); `offer_ab_results` + the A/B card on Offers call a winner at 95% once each side has 100+ texts. `app.audience` holds back customers with fewer than `sms_settings.marketing_min_visits` (3) distinct drop-off days whose first order is within `marketing_new_days` (120; 0 = everyone); announcements ignore it. Welcome series and Dr Drapes intro stay long on purpose (David, 28 Nov).
 
 **Labour tidy-up (28 Nov 2026, migrations 0037-0039):** the Labour screen timed out (v_labour_week 69.5 s against the 8 s limit) because labour/finance/org-chart RLS called is_org_admin per row; policies now use `org_id = any ((select app.admin_org_ids())::uuid[])`, evaluated once per query (week view 0.7 s, shift view 0.16 s; password-only still sees nothing; shifts/rates stay read-only). New `labour_staff.override_location_id` / `override_all` / `role_note`: where a person actually works regardless of clock-on (plant clock-ons only unless override_all); `v_labour_shift` applies it (column `staff_override`). Set from David's per-person answers: Al Amin + Vanka shirts, Tenzin dry cleaning production, Jack/Seth/Aavash/Sam juniors, Peri + Jess Fielder office (Werribee shifts as clocked), Peter all Dr Drapes; everyone else confirmed and home_source locked to manual. Org chart: holders moved to match, Padam is Laundry Production Team Leader, juniors report to him; pressing, shirts and dry cleaning report to Annalise with no leads. The override isn't editable on screen yet (SQL only).
+
+## Roster builder (4 Dec 2026; admin only, `roster.js`, Labour > Planning > Roster builder)
+- `#/labour/build/<monday>/<store code|plant>`: people x days grid (type "8:30-5"), location per person, 30 min unpaid
+  break on shifts over 5 h, hours/cost (latest `labour_rates` cost per hour)/wage % against `roster_plan` (store: affordable
+  hours and forecast sales; plant: hours needed + overhead). Shifts already in EH show grey and count in totals.
+  Fill from last week's roster or last week's hours worked.
+- `roster_drafts` (one row per person per day; statuses draft/sent/edited/error/published). Trigger `app.roster_drafts_guard`:
+  screens can't set eh_shift_id/sent_at; editing a sent shift marks it `edited`. Delete only while never sent.
+- Edge Function `eh-roster` (admin + two-factor) POSTs `/business/{id}/rostershift?publish=false`, or PUTs an edited one
+  only while EH says it's unpublished; refuses overlaps with other EH shifts; upserts `labour_roster` so screens update
+  at once. **Never publishes. The EH payroll API has no delete for roster shifts**, so a sent shift is deleted in EH.
+- `eh_link` (org -> EH business id 364805, `write_enabled` switch, off by default, toggled on the screen).
+  EH key in Supabase Vault `eh_payroll_key`, set from AIOS with `scripts/hangr_ops/eh_key_set.py` (loader key);
+  read only by service role via `eh_link_service()`. The key is an unrestricted payroll user's key.
+- Deputy (Gordon Hotel) isn't connected here; Gordon still uses AIOS `push_deputy.py`.
