@@ -98,6 +98,7 @@ const ICON = {
   marketing: '<path d="M4 10v4a1 1 0 0 0 1 1h2.5l6 4V5l-6 4H5a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a7.5 7.5 0 0 1 0 11"/>',
   labour: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  training: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/><path d="M6.5 8h2.5M6.5 11h2.5M15 8h2.5M15 11h2.5"/>',
   admin: '<path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/>'
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -119,6 +120,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (isVA()) m.push({ key: 'marketing', label: 'Daily jobs', href: '#/va/health', match: ['#/va', '#/draw', '#/reviews'], def: '#/va/health', alias: { '#/draw': '#/va/draw', '#/reviews': '#/va/reviews' }, kids: [{ items: VA_TABS.map(([k, t]) => [`#/va/${k}`, t]) }] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
+  m.push({ key: 'training', label: 'Training', href: '#/training', match: ['#/training'] });
   if (isViewer()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/health', match: ['#/admin'], def: '#/admin/health', kids: [{ items: [['#/admin/health', 'Data health']] }] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
   return m;
@@ -514,6 +516,7 @@ function route(keep) {
   const h = location.hash.replace(/^#\/?/, '').split('/');
   markNav(); if (!keep) window.scrollTo(0, 0);
   const go = (fn, ...a) => fn(...a).catch(e => { app.innerHTML = `<div class="card err">Something went wrong: ${esc(e.message || e)}</div>`; console.error(e); });
+  if (h[0] === 'training') return go(trainingView, h[1], h[2]);
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);
   if (h[0] === 'draw' && (isVA() || canEdit())) return go(vaView, 'draw');
