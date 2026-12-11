@@ -2,7 +2,7 @@
    queue and results, opt-outs, templates. Every send path ends in sms_sends; the sms-send function only sends
    while Settings > mode is test or live. */
 
-const MK_TABS = [['report', 'Report'], ['offers', 'Offers'], ['flows', 'Automated flows'], ['loyalty', '$200 draw & free order'], ['referrals', 'Referrals'], ['reviews', 'Reviews'], ['replies', 'Replies'], ['campaigns', 'One-off campaigns'], ['test', 'Test texts'], ['programs', 'Yearly & reminders'], ['results', 'Queue & results'], ['checks', 'Discount checks'], ['optouts', 'Opt-outs'], ['templates', 'Templates'], ['settings', 'Sending']];
+const MK_TABS = [['report', 'Report'], ['offers', 'Offers'], ['flows', 'Automated flows'], ['loyalty', '$200 draw & free order'], ['referrals', 'Referrals'], ['reviews', 'Reviews'], ['replies', 'Replies'], ['campaigns', 'One-off campaigns'], ['test', 'Test texts'], ['programs', 'Yearly & reminders'], ['results', 'Queue & results'], ['checks', 'Discount checks'], ['optouts', 'Opt-outs'], ['templates', 'Templates'], ['settings', 'Sending'], ['email', 'Email campaigns'], ['emailset', 'Email setup']];
 // real SMS parts: any emoji or curly quote makes the whole text 70 per part (67 split); ~^{}[]\|€ count double in plain text
 const GSM = /^[A-Za-z0-9 \n\r@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà~^{}\[\]\\|€]*$/;
 const segs = t => { const n = [...t].length; if (!GSM.test(t)) return n <= 70 ? 1 : Math.ceil(n / 67); const m = n + (t.match(/[~^{}\[\]\\|€]/g) || []).length; return m <= 160 ? 1 : Math.ceil(m / 153); };
@@ -26,7 +26,7 @@ async function marketingView(tab = 'offers') {
     <span class="chip ${stale ? 'bad' : ''}">Orders loaded to ${fmtD(asof)}</span></div>
   ${stale ? '<div class="card alert"><b>Order data is out of date.</b> The automated flows and the monthly draw wait until Customer Orders are uploaded to within the last 10 days, so they never act on old information.</div>' : ''}
   <div id="mk"></div>`;
-  const fn = { offers: mkOffers, flows: mkFlows, loyalty: mkLoyalty, referrals: mkReferrals, reviews: mkReviews, replies: vaReplies, campaigns: mkCampaigns, test: mkTest, programs: mkPrograms, results: mkResults, report: mkReport, checks: mkChecks, optouts: mkOptouts, templates: mkTemplates, settings: mkSettings }[tab] || mkOffers;
+  const fn = { offers: mkOffers, flows: mkFlows, loyalty: mkLoyalty, referrals: mkReferrals, reviews: mkReviews, replies: vaReplies, campaigns: mkCampaigns, test: mkTest, programs: mkPrograms, results: mkResults, report: mkReport, checks: mkChecks, optouts: mkOptouts, templates: mkTemplates, settings: mkSettings, email: mkEmail, emailset: mkEmailSetup }[tab] || mkOffers;
   await fn($('#mk'));
 }
 

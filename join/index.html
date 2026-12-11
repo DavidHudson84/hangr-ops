@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Sign up for offers</title>
+<style>
+:root{--p:#16202E;--a:#B0894F}
+body{margin:0;font:16px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#F4F4F2;color:#16202E}
+.wrap{max-width:460px;margin:0 auto;padding:22px 16px 40px}
+.card{background:#fff;border-radius:12px;padding:24px 22px;box-shadow:0 1px 3px rgba(0,0,0,.08);border-top:6px solid var(--p)}
+img.logo{height:52px;width:auto;display:block;margin:0 0 14px}
+h1{font-size:24px;line-height:1.2;margin:0 0 8px;color:var(--p)}p{margin:0 0 12px}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 4px}
+input,select{width:100%;box-sizing:border-box;font:16px inherit;padding:11px 12px;border:1px solid #cfcac0;border-radius:8px;background:#fff}
+.tick{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:16px}.tick input{width:auto;margin-top:4px}
+button{margin-top:18px;width:100%;padding:13px;font:600 16px inherit;color:#fff;background:var(--p);border:0;border-radius:8px;cursor:pointer}
+button:disabled{opacity:.6}.err{color:#B4402E;font-size:14px;margin-top:10px}.mu{color:#6b6b6b;font-size:13px}
+.brands{display:flex;gap:8px;margin:0 0 6px}.brands button{margin:0;width:auto;flex:1;background:#fff;color:#16202E;border:1px solid #cfcac0;font-weight:500;font-size:14px;padding:9px}
+.brands button.on{border:2px solid var(--p);font-weight:700}
+</style></head>
+<body><div class="wrap"><div class="card" id="c"><p>Just a moment…</p></div></div>
+<script>
+// Hangr Marketing email sign-up (migration 0102). ops.hangr.au/join/?b=<business> shows the form (optional &s=<store id>,
+// &src=counter|website, &brand=<brand id>); the confirm email links back to ops.hangr.au/join/?c=<token>.
+// Double opt-in: nobody is emailed offers until they press the confirm button.
+(function () {
+  var API = 'https://pswvmkrtnantiwjoexyq.supabase.co/rest/v1/rpc/', KEY = 'sb_publishable_ssdzvsceXUe5nQOIWiTUTA_Gs8QfWdL';
+  var q = new URLSearchParams(location.search), c = document.getElementById('c');
+  var esc = function (s) { return String(s || '').replace(/[&<>"']/g, function (x) { return '&#' + x.charCodeAt(0) + ';'; }); };
+  var rpc = function (fn, body) { return fetch(API + fn, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'error'); return j; }); }); };
+  var paint = function (b) { if (b && b.colours) { document.documentElement.style.setProperty('--p', b.colours.primary || '#16202E'); } };
+
+  if (q.get('c')) {
+    rpc('email_confirm', { p_token: q.get('c') }).then(function (d) {
+      c.innerHTML = d.ok ? '<h1>You’re signed up</h1><p>Thanks. You’ll now get offers and news from <b>' + esc(d.business) + '</b> by email. Every email has an unsubscribe link at the bottom.</p>'
+        : '<h1>That link has expired</h1><p>Please sign up again and use the newest email we send you.</p>';
+    }).catch(function () { c.innerHTML = '<h1>Something went wrong</h1><p>Please try the link again in a minute.</p>'; });
+    return;
+  }
+  var slug = (q.get('b') || '').toLowerCase();
+  if (!/^[a-z0-9-]{2,40}$/.test(slug)) { c.innerHTML = '<h1>Sign up</h1><p>This sign-up link isn’t complete. Please scan the code in store again.</p>'; return; }
+  rpc('email_signup_info', { p_slug: slug }).then(function (info) {
+    if (!info) { c.innerHTML = '<h1>Sign up</h1><p>Sign-ups aren’t open for this business yet.</p>'; return; }
+    var brands = info.brands || [], brand = brands.find(function (b) { return b.id === q.get('brand'); }) || brands[0] || null;
+    var store = q.get('s') || '';
+    var draw = function () {
+      paint(brand);
+      var name = brand ? brand.name : info.org;
+      c.innerHTML = (brand && brand.logo ? '<img class="logo" src="' + esc(brand.logo) + '" alt="' + esc(name) + '">' : '') +
+        '<h1>Get our offers by email</h1><p>Specials, seasonal reminders and news from ' + esc(name) + '. No more than two offer emails a month.</p>' +
+        (brands.length > 1 && !q.get('brand') ? '<div class="brands">' + brands.map(function (b) { return '<button type="button" data-b="' + b.id + '" class="' + (brand && b.id === brand.id ? 'on' : '') + '">' + esc(b.name) + '</button>'; }).join('') + '</div>' : '') +
+        '<form id="f"><label for="fn">First name</label><input id="fn" autocomplete="given-name" maxlength="60">' +
+        '<label for="em">Email</label><input id="em" type="email" autocomplete="email" required>' +
+        '<label for="mo">Mobile <span class="mu">(optional, so we can match you to your orders)</span></label><input id="mo" type="tel" autocomplete="tel">' +
+        ((info.stores || []).length > 1 ? '<label for="st">Your usual store</label><select id="st"><option value="">Choose…</option>' + info.stores.map(function (s) { return '<option value="' + s.id + '"' + (s.id === store ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>' : '') +
+        '<label class="tick"><input type="checkbox" id="ok"> <span>Yes, send me offers and news from ' + esc(name) + ' by email. I can unsubscribe at any time.</span></label>' +
+        '<button id="go">Sign me up</button><div class="err" id="er"></div></form>';
+      c.querySelectorAll('[data-b]').forEach(function (x) { x.onclick = function () { brand = brands.find(function (b) { return b.id === x.dataset.b; }); draw(); }; });
+      document.getElementById('f').onsubmit = function (e) {
+        e.preventDefault();
+        var er = document.getElementById('er'), go = document.getElementById('go');
+        if (!document.getElementById('ok').checked) { er.textContent = 'Please tick the box to say you’re happy to get our emails.'; return; }
+        go.disabled = true; er.textContent = '';
+        var st = document.getElementById('st');
+        rpc('email_signup', { p_slug: slug, p_brand: brand ? brand.id : null, p_email: document.getElementById('em').value, p_first_name: document.getElementById('fn').value,
+          p_mobile: document.getElementById('mo').value, p_store: (st && st.value) || store || null, p_source: q.get('src') || 'signup',
+          p_consent: 'Yes, send me offers and news from ' + name + ' by email. I can unsubscribe at any time.' }).then(function (d) {
+          if (!d.ok) { er.textContent = d.error || 'Something went wrong.'; go.disabled = false; return; }
+          c.innerHTML = '<h1>Check your email</h1><p>We’ve sent you a link to confirm it’s you. Press it and you’re in.</p><p class="mu">Can’t see it? Look in your junk or promotions folder.</p>';
+        }).catch(function () { er.textContent = 'Something went wrong. Please try again.'; go.disabled = false; });
+      };
+    };
+    draw();
+  }).catch(function () { c.innerHTML = '<h1>Something went wrong</h1><p>Please try again in a minute.</p>'; });
+})();
+</script></body></html>

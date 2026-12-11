@@ -114,7 +114,7 @@ const ICON = {
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 // Marketing and Labour pages, grouped for the sidebar. Keys match MK_TABS / LB_TABS.
-const MK_GROUPS = [['Results', ['report', 'results', 'replies', 'checks']], ['Campaigns', ['offers', 'flows', 'programs', 'campaigns', 'test']], ['Loyalty', ['loyalty', 'referrals', 'reviews']], ['Setup', ['templates', 'optouts', 'settings']]];
+const MK_GROUPS = [['Results', ['report', 'results', 'replies', 'checks']], ['Campaigns', ['offers', 'flows', 'programs', 'campaigns', 'email', 'test']], ['Loyalty', ['loyalty', 'referrals', 'reviews']], ['Setup', ['templates', 'optouts', 'settings', 'emailset']]];
 const LB_GROUPS = [['Performance', ['plant', 'stores', 'repairs', 'drdrapes']], ['Planning', ['roster', 'build', 'org']], ['Setup', ['sections']]];
 const ADMIN_TABS = [['people', 'People'], ['health', 'Data health'], ['fixes', 'Customer fixes'], ['services', 'Services'], ['stores', 'Stores'], ['discounts', 'Discounts'], ['reports', 'Monday reports'], ['locks', 'Locked figures']];
 const grouped = (base, tabs, groups) => groups.map(([g, keys]) => ({ grp: g, items: keys.map(k => [`${base}/${k}`, (tabs.find(t => t[0] === k) || [k, k])[1]]) }));

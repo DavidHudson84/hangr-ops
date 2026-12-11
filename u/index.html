@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Unsubscribe</title>
+<style>
+body{margin:0;font:16px/1.55 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#F4F4F2;color:#16202E;display:grid;place-items:center;min-height:100vh}
+.card{background:#fff;border-radius:12px;padding:28px 26px;max-width:440px;margin:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h1{font-size:24px;margin:0 0 10px}p{margin:0 0 10px}.mu{color:#6b6b6b;font-size:13px}
+</style></head>
+<body><div class="card" id="c"><h1>Just a moment…</h1></div>
+<script>
+// Hangr Marketing unsubscribe page (migration 0102). The link in every email is ops.hangr.au/u/?t=<token>;
+// opening it takes that address off the business's email list straight away.
+(async function () {
+  var c = document.getElementById('c'), t = new URLSearchParams(location.search).get('t') || '';
+  var esc = function (s) { return String(s || '').replace(/[&<>"']/g, function (x) { return '&#' + x.charCodeAt(0) + ';'; }); };
+  if (!/^[0-9a-f-]{36}$/i.test(t)) { c.innerHTML = '<h1>Unsubscribe</h1><p>This link isn’t complete. Please use the Unsubscribe link at the bottom of the email you received.</p>'; return; }
+  try {
+    var r = await fetch('https://pswvmkrtnantiwjoexyq.supabase.co/rest/v1/rpc/email_unsubscribe', { method: 'POST',
+      headers: { apikey: 'sb_publishable_ssdzvsceXUe5nQOIWiTUTA_Gs8QfWdL', 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: t }) });
+    var d = await r.json();
+    if (!r.ok || !d.ok) throw new Error();
+    c.innerHTML = '<h1>You’re unsubscribed</h1><p>' + esc(d.email) + ' won’t get any more emails from <b>' + esc(d.business) + '</b>.</p>' +
+      '<p class="mu">Texts are separate: reply STOP to any text to stop those too. Changed your mind? Ask in store and we’ll add you back.</p>';
+  } catch (e) {
+    c.innerHTML = '<h1>Something went wrong</h1><p>We couldn’t record that just now. Please try the link again, or reply to the email and we’ll take you off the list by hand.</p>';
+  }
+})();
+</script></body></html>
