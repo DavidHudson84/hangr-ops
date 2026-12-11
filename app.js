@@ -1353,7 +1353,9 @@ const PEOPLE_KINDS = [['office', 'Office'], ['floor', 'Floor (PIN)'], ['external
 async function everyoneCard(el, keep = {}) {
   el.innerHTML = '<h2>Everyone in Hangr</h2><p class="note">Loading…</p>';
   let rows;
-  try { rows = await all(() => sb.from('v_people').select('*').eq('org_id', S.org.id).order('full_name')); }
+  let starters = [];
+  try { [rows, starters] = await Promise.all([all(() => sb.from('v_people').select('*').eq('org_id', S.org.id).order('full_name')),
+      sb.rpc('people_starters', { p_org: S.org.id }).then(r => r.data || [])]); }
   catch (e) { el.innerHTML = `<h2>Everyone in Hangr</h2><p class="err">${esc(e.message)}</p>`; return; }
   const f = keep.f || 'all', q = (keep.q || '').toLowerCase();
   const pin = p => p.logins.some(l => l.system === 'sameday_driver' || l.system === 'sameday_crew');
@@ -1362,14 +1364,25 @@ async function everyoneCard(el, keep = {}) {
   const label = (app, r) => (HANGR_APPS.find(a => a[0] === app)[2].find(x => x[0] === r) || [r, r])[1];
   const cell = (p, app) => p.apps.filter(a => a.app === app).map(a => `<span class="chip ${a.status === 'planned' ? 'warn' : 'ok'}" title="${a.status === 'planned' ? 'Agreed; switched on when this app moves onto the Hangr login' : 'Has it today'}">${esc(label(app, a.role))}</span>`).join(' ') || '<span class="mu">–</span>';
   el.innerHTML = `<h2>Everyone in Hangr <small>one record per person across Ops, SameDay, Lab, Consultant and TrainingDay</small></h2>
-    <p class="note">Green = has it today. Amber = agreed, and switched on when that app moves onto the one Hangr login (SameDay from January, then Consultant, then TrainingDay). Ops access is still set in the card above. Click a name to change their details or apps.</p>
+    ${starters.length ? `<div class="card alert" style="margin:8px 0"><h3>New on the payroll <small>${starters.length} in Employment Hero, not in Hangr yet</small></h3>
+      <table><tr><th>Name</th><th>Started</th><th>Section</th><th>Kind</th><th></th></tr>${starters.map(s => `<tr><td>${esc(s.name)}</td><td>${s.start_date ? fmtD(s.start_date) : '–'}</td><td>${esc(s.section || '')}</td>
+        <td><select data-skind="${s.eh_employee_id}">${PEOPLE_KINDS.filter(k => k[0] !== 'external').map(([v, l]) => `<option value="${v}" ${v === (['office', 'exclude'].includes(s.section) ? 'office' : 'floor') ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+        <td>${canEdit() ? `<button class="btn sm" data-sadd="${s.eh_employee_id}">Add</button>` : ''}</td></tr>`).join('')}</table>
+      <p class="note">Adding them puts them in Everyone in Hangr and gives them their TrainingDay courses. They get no login or PIN until you tick their apps below.</p></div>` : ''}
+    <p class="note">Switching someone off removes every login and PIN they hold here (Ops, SameDay, Lab, Consultant) and signs them out everywhere; Switch back on puts it all back. Anyone whose Employment Hero end date has passed is switched off automatically the next morning. Green = has it today. Amber = agreed, and switched on when that app moves onto the one Hangr login (SameDay from January, then Consultant, then TrainingDay). Ops access is still set in the card above. Click a name to change their details or apps.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0">
       <span class="seg" id="evF">${[['all', 'Everyone'], ['office', 'Office'], ['floor', 'Floor'], ['external', 'Outside the payroll'], ['nologin', 'No login yet'], ['off', 'Switched off']].map(([v, l]) => `<button type="button" data-v="${v}" class="${v === f ? 'on' : ''}">${l} (${rows.filter(p => inF(p, v)).length})</button>`).join('')}</span>
       <input id="evQ" type="search" placeholder="Find a name or email" value="${esc(keep.q || '')}" style="width:220px"></div>
     <div class="scroll"><table><tr><th>Name</th><th>Payroll</th><th>Signs in with</th>${HANGR_APPS.map(a => `<th>${a[1]}</th>`).join('')}<th>Note</th></tr>
     ${show.map(p => `<tr><td><a href="javascript:void 0" data-pid="${p.id}">${esc(p.full_name)}</a></td><td>${p.eh_employee_id ? 'Yes' : '<span class="mu">no</span>'}</td>
-      <td>${p.email ? esc(p.email) : pin(p) ? 'PIN' : '<span class="mu">–</span>'}</td>${HANGR_APPS.map(a => `<td>${cell(p, a[0])}</td>`).join('')}<td class="mu">${esc(p.note || '')}</td></tr>`).join('')}
+      <td>${p.email ? esc(p.email) : pin(p) ? 'PIN' : '<span class="mu">–</span>'}</td>${HANGR_APPS.map(a => `<td>${cell(p, a[0])}</td>`).join('')}<td class="mu">${p.active ? esc(p.note || '') : `<span class="chip bad">off ${p.switched_off_at ? fmtD(p.switched_off_at.slice(0, 10)) : ''}</span> ${esc(p.switched_off_reason || '')}`}</td></tr>`).join('')}
     </table></div><div id="evEdit"></div>`;
+  el.querySelectorAll('[data-sadd]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const { data, error } = await sb.rpc('people_add_starter', { p_org: S.org.id, p_eh: +b.dataset.sadd, p_kind: el.querySelector(`[data-skind="${b.dataset.sadd}"]`).value });
+    if (error) { b.disabled = false; return alert(error.message); }
+    everyoneCard(el, { f, q: el.querySelector('#evQ').value, open: data });
+  });
   el.querySelectorAll('#evF button').forEach(b => b.onclick = () => everyoneCard(el, { f: b.dataset.v, q: el.querySelector('#evQ').value }));
   el.querySelector('#evQ').onchange = () => everyoneCard(el, { f, q: el.querySelector('#evQ').value });
   el.querySelectorAll('[data-pid]').forEach(a => a.onclick = () => personEditor(el, rows.find(p => p.id === a.dataset.pid), { f, q: el.querySelector('#evQ').value }));
@@ -1384,7 +1397,10 @@ function personEditor(el, p, keep, msg = '') {
       <label>Hangr sign-in email<input id="peEmail" type="email" value="${esc(p.email || '')}" placeholder="none: signs in with a PIN"></label>
       <label>Kind<select id="peKind">${PEOPLE_KINDS.map(([v, l]) => `<option value="${v}" ${v === p.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Note<input id="peNote" value="${esc(p.note || '')}" style="width:280px"></label>
-      <label style="flex-direction:row;align-items:center;gap:6px"><input id="peActive" type="checkbox" ${p.active ? 'checked' : ''}> Active</label></div>
+</div>
+    <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap">${p.active
+      ? `<input id="peWhy" placeholder="Why (e.g. left 12 Dec)" style="width:220px"><button class="btn ghost" id="peOff">Switch off everywhere</button>`
+      : `<span class="chip bad">Switched off ${p.switched_off_at ? fmtD(p.switched_off_at.slice(0, 10)) : ''}</span> <span class="note">${esc(p.switched_off_reason || '')}${p.switched_off_by ? ' · ' + esc(p.switched_off_by) : ''}</span><button class="btn" id="peOn">Switch back on</button>`}</div>
     <div class="scroll"><table><tr><th>App</th><th>Roles</th></tr>
     ${HANGR_APPS.map(([app, name, roles]) => `<tr><td><b>${name}</b></td><td style="text-align:left"><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${app === 'ops'
       ? (p.apps.filter(a => a.app === 'ops').map(a => esc((roles.find(r => r[0] === a.role) || [0, a.role])[1])).join(', ') || '<span class="mu">none</span>') + ' <span class="mu">· set in the card above</span>'
@@ -1393,13 +1409,21 @@ function personEditor(el, p, keep, msg = '') {
     ${p.logins.length ? `<p class="note">Existing logins: ${p.logins.map(l => esc(`${l.system.replace('_', ' ')}${l.label ? ' (' + l.label + ')' : ''}`)).join(' · ')}</p>` : ''}
     <p><button class="btn" id="peSave">Save</button> <button class="btn ghost" id="peClose">Close</button> <span id="peMsg">${msg}</span></p></div>`;
   box.querySelector('#peClose').onclick = () => box.innerHTML = '';
+  const sw = async on => {
+    if (!on && !confirm(`Switch ${p.full_name} off? Every Hangr login and PIN they hold here stops working and they're signed out on every device. Switch back on undoes it.`)) return;
+    const { error } = await sb.rpc('people_switch', { p_person: p.id, p_on: on, p_reason: on ? null : box.querySelector('#peWhy').value });
+    if (error) return box.querySelector('#peMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`;
+    everyoneCard(el, { ...keep, open: p.id, msg: `<span class="up">${on ? 'Switched back on: their logins and PINs work again.' : 'Switched off everywhere.'}</span>` });
+  };
+  box.querySelector('#peOff')?.addEventListener('click', () => sw(false));
+  box.querySelector('#peOn')?.addEventListener('click', () => sw(true));
   box.querySelector('#peSave').onclick = async () => {
     const say = (m, bad) => box.querySelector('#peMsg').innerHTML = `<span class="${bad ? 'err' : 'up'}">${esc(m)}</span>`;
     const email = box.querySelector('#peEmail').value.trim() || null, full_name = box.querySelector('#peName').value.trim();
     if (!full_name) return say('A name is needed.', true);
     if (email && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return say(`"${email}" isn't an email address.`, true);
     const { error } = await sb.from('people').update({ full_name, email, kind: box.querySelector('#peKind').value, note: box.querySelector('#peNote').value.trim() || null,
-      active: box.querySelector('#peActive').checked, updated_at: new Date().toISOString() }).eq('id', p.id);
+      updated_at: new Date().toISOString() }).eq('id', p.id);
     if (error) return say(/people_org_email/.test(error.message) ? 'Someone else already signs in with that email.' : error.message, true);
     const ticks = [...box.querySelectorAll('[data-app]')], on = ticks.filter(t => t.checked), off = ticks.filter(t => !t.checked && has(t.dataset.app, t.dataset.role));
     for (const t of off) { const r = await sb.from('person_apps').delete().match({ person_id: p.id, app: t.dataset.app, role: t.dataset.role }); if (r.error) return say(r.error.message, true); }
