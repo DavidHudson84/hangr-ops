@@ -176,7 +176,9 @@ const LP_FEATURES = [
   ['Labour and rostering', 'Wage % for each store, and by section if you run a plant: pieces per labour hour, and a roster plan built from the forecast for the week ahead, with a running check of how close each forecast came. Build next week\'s roster for a store or the plant, see the cost and wage % as you type, and send it to Employment Hero as unpublished shifts for you to check and publish.'],
   ['Staff training guides', 'Step-by-step guides for the counter, the drivers and the office, open to every login. Staff tick each one off once read, and you can see who has.'],
   ['Org chart and role cards', 'Every position, who holds it, the FTE the job needs against the hours you pay for, and what it costs each week.'],
-  ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet.'],
+  ['Commercial accounts', 'Each account measured against its own trend, with a flag when one drops more than 25% or goes quiet. Each account has its own page for problems, follow-ups, contacts and agreed terms.'],
+  ['Hangr Marketing, done for you', 'Hangr can run your marketing too: social posts, local blog posts, customer emails, posters and a monthly SEO check. You approve each piece in Hangr and read the monthly report there.'],
+  ['Ask Hangr', 'Ask about your business in plain English and get the answer from your own figures. A store login only ever gets answers about its own store.'],
   ['Figures you can trust', "Every weekly file is checked before it loads and locked once it's in, so last month's numbers never quietly change."],
   ['Monday reports', 'An email for every store and one for the owner. Each store login sees its own store only, with two-factor on every login.']];
 

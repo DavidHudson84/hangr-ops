@@ -1119,6 +1119,47 @@
     T.position_holders = [H('gm', null, 1, { name: 'Karen White', cost: null, hours: null }), H('prod_mgr', 4101), H('shirt_op', 4102), H('shirt_op', 4103), H('dc_op', 4104), H('presser', 4105), H('presser', 4106), H('presser', 4107), H('wf_att', 4108), H('wf_att', 4109),
       H('driver', 4111), H('office', 4113), H('retail_mgr', 4115), H('seam', 4114), H('csa_main', 4116), H('csa_main', 4117), H('csa_kf', 4118), H('csa_kf', 4119), H('csa_strath', 4120), H('csa_strath', 4121)];
 
+    /* ---------- Hangr Marketing, client side (made up, 11 Dec 2026) ----------
+       Main St is a Hangr Marketing client, so Karen sees the client pages: things to approve,
+       the monthly report and SEO score, photos and news sent, blog ideas, website enquiries. */
+    const HMB = uid.uuid();
+    T.mkt_brands = [{ id: HMB, org_id: ORG_ID, name: 'Main St Dry Cleaners', active: true }];
+    T.mkt_settings = [{ org_id: ORG_ID, standing_approval: false, updated_at: '2026-11-02T10:00:00+11:00' }];
+    const MI = (kind, title, status, due, body, channels, note) => ({ id: uid.uuid(), org_id: ORG_ID, kind, title, status, due_at: due, body, channels: channels || [], media: [], client_note: note || null, created_at: '2026-11-20T10:00:00+11:00', updated_at: '2026-11-20T10:00:00+11:00' });
+    T.mkt_items = [
+      MI('post', 'Formal season: get the suit ready before the night', 'awaiting', '2026-12-01T17:30:00+11:00', 'Year 12 formals are coming up fast. Drop the suit or dress in by Thursday and it\'s back pressed and ready on Monday. Main Street, Kangaroo Flat and Strathdale.', ['Facebook', 'Instagram']),
+      MI('post', 'Meet Rosa, who does every repair in the group', 'awaiting', '2026-12-03T12:00:00+11:00', 'Rosa has taken up more hems in Bendigo than anyone we know. Zips, take-ins, a button that went missing at the footy: bring it to any of our stores and it comes back to her workroom at Main Street.', ['Facebook', 'Instagram', 'Google']),
+      MI('blog', 'How to look after your wedding dress after the big day', 'awaiting', '2026-12-05T09:00:00+11:00', 'Most stains on a wedding dress don\'t show for weeks. Sugar from champagne and cake dries clear, then turns brown. Here\'s what to do in the first fortnight, and what to leave to us.\n\nSEO check 9/10 · Sameness: clear · No prices', ['Website']),
+      MI('email', 'December news: Christmas hours and doona season', 'awaiting', '2026-12-08T10:00:00+11:00', 'Subject: Christmas hours, and room in the cupboard for the doonas\n\nOur Christmas trading hours for all three stores, and a reminder that winter doonas and blankets are best cleaned before they go away.', ['Email, 412 customers']),
+      MI('sms', 'Doonas before summer (Kangaroo Flat)', 'changes', '2026-12-02T10:00:00+11:00', 'Hi {first}, Karen from Main St Dry Cleaners here. Doonas and blankets are 40% off at Kangaroo Flat until 14 Dec. Reply STOP to opt out.', ['Text, 640 customers'], 'Can we say until 20 Dec instead?'),
+      MI('signage', 'Christmas trading hours poster (A4, all stores)', 'approved', '2026-12-10T08:00:00+11:00', 'Printed and on the counter at all three stores from 10 Dec.', ['Print']),
+      MI('post', 'Google review thank-you: Strathdale', 'done', '2026-11-18T12:00:00+11:00', null, ['Facebook', 'Google']),
+      MI('post', 'Spring wardrobe changeover', 'done', '2026-11-11T17:30:00+11:00', null, ['Facebook', 'Instagram']),
+      MI('sms', 'Main Street 20% off (November offer)', 'done', '2026-11-16T10:00:00+11:00', null, ['Text']),
+      MI('blog', 'Doona cleaning in Bendigo: wash it or bring it in?', 'done', '2026-11-06T09:00:00+11:00', null, ['Website']),
+    ];
+    T.mkt_sites = [{ id: uid.uuid(), org_id: ORG_ID, url: 'https://www.example.com.au/', label: 'Main St Dry Cleaners website', active: true }];
+    T.mkt_seo_audits = [['2026-06-02', 61, 'Needs work'], ['2026-07-01', 64, 'Needs work'], ['2026-08-03', 68, 'Fair'], ['2026-09-01', 71, 'Fair'], ['2026-10-01', 74, 'Good'], ['2026-11-02', 78, 'Good']].map(([d, score, grade]) => ({ id: uid.uuid(), org_id: ORG_ID, site_id: T.mkt_sites[0].id, run_at: `${d}T08:00:00+10:00`, score, grade, categories: {}, source: 'hosted' }));
+    T.mkt_reports = [{ id: uid.uuid(), org_id: ORG_ID, month: '2026-10-01', title: 'October 2026', published_at: '2026-11-03T09:00:00+11:00', sent_at: '2026-11-03T09:00:00+11:00',
+      html: `<div style="font-family:Georgia,serif;max-width:680px;margin:24px auto;color:#16202E"><h1 style="margin:0 0 4px">Main St Dry Cleaners</h1><p style="color:#B0894F;margin:0 0 22px;font-family:sans-serif;letter-spacing:.1em;text-transform:uppercase;font-size:12px">Marketing report · October 2026</p>
+        <table style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:15px"><tr><td style="padding:8px 0">Texts sent</td><td style="text-align:right"><b>1,184</b></td></tr><tr><td style="padding:8px 0">Customers who came back within 14 days</td><td style="text-align:right"><b>212</b> (17.9%)</td></tr><tr><td style="padding:8px 0">Same customers held back, no text</td><td style="text-align:right">11.2%</td></tr><tr><td style="padding:8px 0">Extra sales the texts caused</td><td style="text-align:right"><b>$3,940</b></td></tr><tr><td style="padding:8px 0">Cost of the texts</td><td style="text-align:right">$266</td></tr><tr><td style="padding:8px 0">Social posts</td><td style="text-align:right">12</td></tr><tr><td style="padding:8px 0">Website score</td><td style="text-align:right">74/100, up 3</td></tr><tr><td style="padding:8px 0">New Google reviews</td><td style="text-align:right">9 (average 4.8)</td></tr></table>
+        <h3 style="margin-top:24px">From Hangr</h3><p style="font-family:sans-serif;font-size:15px;line-height:1.6">The Main Street 20% offer did best: one in five people who got it came in. Strathdale's lapsing texts were the weakest, so November's go out on a Thursday instead of a Monday. Next month: Christmas hours, doonas, and two blog posts for Golden Square and Kangaroo Flat.</p></div>` }];
+    T.mkt_dropbox = [
+      { id: uid.uuid(), org_id: ORG_ID, created_at: '2026-11-19T14:12:00+11:00', created_by_email: 'karen@example.com.au', note: 'New steam tunnel went in at the plant this week. Shirts are coming out better than ever. Photos of the team with it attached.', files: [], status: 'used', used_note: 'In the 26 Nov post and the December email.' },
+      { id: uid.uuid(), org_id: ORG_ID, created_at: '2026-11-22T09:40:00+11:00', created_by_email: 'tash@example.com.au', note: 'We\'re cleaning the Golden Square Juniors netball bibs for free this season.', files: [], status: 'new', used_note: null },
+    ];
+    T.mkt_blog_ideas = [
+      { id: uid.uuid(), org_id: ORG_ID, brand_id: HMB, source: 'client', kind: 'suburb', idea: 'We want more work from Golden Square and Kennington.', status: 'used', hangr_note: null, created_at: '2026-11-12T10:00:00+11:00', created_by_email: 'karen@example.com.au' },
+      { id: uid.uuid(), org_id: ORG_ID, brand_id: HMB, source: 'client', kind: 'question', idea: 'People keep asking if we can clean leather jackets.', status: 'new', hangr_note: null, created_at: '2026-11-21T15:30:00+11:00', created_by_email: 'priya@example.com.au' },
+    ];
+    T.mkt_enquiries = [
+      { id: uid.uuid(), org_id: ORG_ID, created_at: '2026-11-23T19:02:00+11:00', name: 'Lauren M.', phone: '0491 570 156', email: 'lauren@example.com', message: 'Do you clean bridesmaid dresses? We have five for a wedding on 12 December.', status: 'new' },
+      { id: uid.uuid(), org_id: ORG_ID, created_at: '2026-11-20T11:15:00+11:00', name: 'Dean P.', phone: '0491 570 159', email: null, message: 'Can you pick up tablecloths from our cafe in Kangaroo Flat each week?', status: 'done' },
+    ];
+
+    // screens added 11 Dec 2026 with nothing in them yet in the demo (account CRM, customer email, Ask Hangr, People)
+    for (const t of ['account_links', 'crm_problems', 'crm_followups', 'crm_notes', 'crm_contacts', 'crm_terms', 'email_settings', 'email_campaigns', 'email_contacts', 'email_suppression', 'ask_log', 'v_people']) T[t] = T[t] || [];
+
     /* ---------- marketing tables ---------- */
     T.sms_settings = [{ org_id: ORG_ID, sender_id: '', from_number: '+61491570006', cost_per_sms: .075, footer: FOOT, quiet_start: '09:00:00', quiet_end: '19:00:00', days_off: ['sun'], mode: 'live', test_mobile: '0491570110', marketing_cap_per_month: 2, flow_pause_days: 14, control_pct: 10, updated_at: '2026-11-12T10:00:00+11:00',
       low_spender_cutoff: 30, low_spender_body: LOW_BODY, referral_credit: 20, service_repeat_days: 350, attribution_days: { offer: 14, winback: 21, lapsing: 21, welcome: 28, uncollected: 7 }, offer_wave_days: 1, header: HEAD, marketing_min_visits: 3, marketing_new_days: 120 }];

@@ -240,3 +240,14 @@
   let client = null;
   window.supabase = { createClient: () => client || (client = createDemoClient()) };
 })();
+
+// shared/hangr.js (loaded next) fills the app switcher by calling the real Hangr database.
+// The demo makes no network calls, so its switcher is swapped for one that does nothing.
+(function () {
+  let ha;
+  Object.defineProperty(window, 'HangrAuth', {
+    configurable: true,
+    get() { return ha; },
+    set(v) { ha = v; if (ha) ha.switcher = async () => {}; }
+  });
+})();

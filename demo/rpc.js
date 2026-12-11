@@ -481,6 +481,25 @@
 
       // forecast accuracy: made-up 52-week results for each series and method (the real one is logged weekly)
       mfa_fresh: () => true,
+      // Hangr Marketing: Main St is a client (client pages only; the Workroom is Hangr's own staff)
+      // account CRM (11 Dec 2026): the demo has no SameDay, so no driver reports or stop links
+      account_service: () => ({ rows: [] }),
+      crm_overview: () => ({ rows: [], followups_due: 0, driver_new: 0 }),
+      crm_timeline: () => [],
+      crm_driver_reports: () => [],
+      crm_driver_review: () => true,
+      account_links_refresh: () => 0,
+      // customer email (11 Dec 2026): nothing sent yet in the demo
+      email_results: () => [],
+      email_campaign_preview: () => ({ customers: 412, signups: 18, held_back: 43, with_email: 1268 }),
+      people_starters: () => [],
+      mkt_me: () => ({ marketer: false, client_orgs: [T.orgs[0].id], actor_orgs: [T.orgs[0].id] }),
+      mkt_decide: ({ p_item, p_decision, p_note }) => { const i = T.mkt_items.find(x => x.id === p_item); if (i) { i.status = p_decision; i.client_note = p_note || i.client_note; i.updated_at = new Date().toISOString(); } return true; },
+      mkt_set_standing: ({ p_on }) => { T.mkt_settings[0].standing_approval = !!p_on; return true; },
+      mkt_drop: ({ p_note, p_files }) => { T.mkt_dropbox.unshift({ id: 'd' + Date.now(), org_id: T.orgs[0].id, created_at: new Date().toISOString(), created_by_email: 'karen@example.com.au', note: p_note, files: p_files || [], status: 'new', used_note: null }); return true; },
+      mkt_enquiry_done: ({ p_id, p_done }) => { const e = T.mkt_enquiries.find(x => x.id === p_id); if (e) e.status = p_done ? 'done' : 'new'; return true; },
+      mkt_client_brands: () => T.mkt_brands.map(b => ({ id: b.id, name: b.name })),
+      mkt_blog_suggest: ({ p_kind, p_idea, p_brand }) => { T.mkt_blog_ideas.unshift({ id: 'i' + Date.now(), org_id: T.orgs[0].id, brand_id: p_brand, source: 'client', kind: p_kind, idea: p_idea, status: 'new', hangr_note: null, created_at: new Date().toISOString(), created_by_email: 'karen@example.com.au' }); return true; },
       forecast_accuracy: () => {
         const SER = { retail_total: [11.8, 8.9, 13.4, 9.6, 8.7], pcs_shirts: [9.4, 7.2, 12.1, 7.9, 7.0], pcs_dry_cleaning: [12.6, 9.1, 15.8, 11.2, 9.8], pcs_wash_fold: [31.5, 24.8, 33.0, 27.4, 25.9], main_st: [12.9, 10.1, 14.2, 10.4, 9.9], kangaroo_flat: [14.8, 11.6, 16.9, 12.3, 11.4], strathdale: [22.4, 15.7, 24.9, 19.6, 17.0] };
         const METH = ['last_week', 'last_4_weeks', 'same_week_ly', 'ly_x_trend', 'blend'];
@@ -609,6 +628,10 @@
 
     /* ---------- Edge Functions ---------- */
     const FN = {
+      // Ask Hangr: the demo has no AI behind it, so it says so and points to the screen that has the answer
+      'ops-ask': body => body.action === 'status'
+        ? { me: { role: 'admin', org_name: 'Main St Dry Cleaners', spent_usd: 1.84, cap_usd: 20 } }
+        : { answer: 'This is the demo, so Ask Hangr has no AI behind it here. On your own login it answers from your own figures: sales by store, wage %, customers and accounts, the same numbers you see on the screens. For "' + String(body.question || '').slice(0, 120) + '", try the Group, Stores or Labour screens in this demo.', spent_usd: 1.84, cap_usd: 20 },
       'admin-users': body => {
         if (body.action !== 'list') return { message: body.action === 'invite' ? `Invite ready for ${body.email || 'them'}. (Demo: no email is sent.)` : 'Done. (Demo: nothing is sent.)' };
         const sid = k => STORES.find(s => s.key === k).id;

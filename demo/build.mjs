@@ -21,7 +21,8 @@ must(/<script src="https:\/\/[^"]*supabase-js[^"]*"><\/script>/, 'the supabase-j
 html = html.replace(/<script src="https:\/\/[^"]*supabase-js[^"]*"><\/script>/, [tag('fake-sb.js'), tag('data.js'), tag('rpc.js')].join('\n'));
 
 // 2. the app's own scripts load from the repo root
-html = html.replace(/<script src="(?!https?:|\.\.\/|\/)([\w-]+\.js(?:\?[^"]*)?)"><\/script>/g, (m, src) => /^(fake-sb|data|rpc|shim|tour)\.js/.test(src) ? m : `<script src="../${src}"></script>`);
+//    (subfolders such as shared/ and design/, and type="module" scripts, too)
+html = html.replace(/<script( type="module")? src="(?!https?:|\.\.\/|\/)([\w\/.-]+\.js(?:\?[^"]*)?)"><\/script>/g, (m, mod, src) => /^(fake-sb|data|rpc|shim|tour)\.js/.test(src) ? m : `<script${mod || ''} src="../${src}"></script>`);
 
 // 3. shim and the tour hook straight after app.js
 must(/<script src="\.\.\/app\.js[^"]*"><\/script>/, 'the app.js script tag');
