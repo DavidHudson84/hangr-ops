@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['canva', 'Canva'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, sites: wkSites })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, canva: wkCanva, sites: wkSites })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -809,4 +809,98 @@ function socExport(box, P, org, month, bn, reload) {
       save(await r.blob(), `${date}-${time.replace(':', '')}${i ? '-' + (i + 1) : ''}.${ext}`); await new Promise(ok => setTimeout(ok, 400));
     }
   };
+}
+
+/* ---------- Workroom > Canva (step 5): fill Hangr's Canva brand templates for hero pieces ---------- */
+const CV_ST = { queued: ['Queued', ''], filling: ['Filling in Canva', 'warn'], exporting: ['Exporting', 'warn'], done: ['Done', 'ok'], failed: ['Failed', 'bad'] };
+const CV_MSG = { connected: 'Canva is connected.', expired: 'That sign-in took too long or was already used. Try Connect again.', cancelled: 'Canva sign-in was cancelled.', access_denied: 'Canva sign-in was cancelled.', missing: 'Canva sent nothing back. Try Connect again.' };
+let cvTimer = null;
+
+async function wkCanva(el, arg) {
+  clearTimeout(cvTimer);
+  const note = arg && arg.startsWith('!') ? decodeURIComponent(arg.slice(1)) : '';
+  if (note) history.replaceState(null, '', '#/work/canva');
+  const org = (arg && !arg.startsWith('!') ? arg : '') || S.cvOrg || S.mkClients[0]?.org_id;
+  if (!org) { el.innerHTML = '<p class="note">No clients yet.</p>'; return; }
+  S.cvOrg = org;
+  const [{ data: st }, { data: tpls }, { data: jobs, error }, { data: brands }, { data: posts }] = await Promise.all([
+    sb.rpc('mkt_canva_status'),
+    sb.from('mkt_canva_templates').select('*').eq('active', true).order('title'),
+    sb.from('mkt_canva_jobs').select('*').eq('org_id', org).order('created_at', { ascending: false }).limit(30),
+    sb.from('mkt_brands').select('id,name').eq('org_id', org).eq('active', true).order('name'),
+    sb.from('mkt_social_posts').select('id,post_at,topic,status').eq('org_id', org).in('status', ['draft', 'changes']).gte('post_at', new Date().toISOString()).order('post_at').limit(60)]);
+  if (error) return mkErr(el, error);
+  const T = tpls || [], J = jobs || [], s = st || {};
+  const urls = await mkUrls(J.flatMap(j => (j.files || []).map(f => f.path)));
+  const fieldsOf = t => Object.entries(t?.dataset || {});
+  const redirect = `${SB_URL}/functions/v1/mkt-canva`;
+  const conn = (!s.client || S.cvReset) ? (s.owner ? `<p>Canva isn't set up yet. Three steps, once:</p>
+      <ol class="note"><li>In Canva's Developer Portal (canva.com/developers) create an integration called Hangr Marketing. Tick these scopes: brand templates (read meta and content), designs (read meta and content, write content), assets (read and write), profile (read).</li>
+      <li>Add this as its redirect URL: <code>${esc(redirect)}</code></li>
+      <li>Paste its client ID and secret here. They're stored in the database vault, never on this page again.</li></ol>
+      <div class="row"><input id="cvId" placeholder="Client ID" style="min-width:220px"><input id="cvSec" type="password" placeholder="Client secret" style="min-width:220px"><button class="btn" id="cvSave">Save</button></div>`
+      : '<p class="note">Canva isn\'t set up yet. David sets it up here.</p>')
+    : !s.connected ? `<p>The Canva integration is saved but not connected to an account.</p>${s.owner ? '<button class="btn" id="cvConn">Connect Hangr\'s Canva</button> <button class="btn ghost sm" id="cvRe">Change client ID / secret</button>' : '<p class="note">David connects it.</p>'}`
+    : `<div class="row"><span class="chip ok">Connected</span><span class="note">since ${new Date(s.connected_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+        <button class="btn ghost" id="cvSync">Refresh templates from Canva</button>${s.owner ? '<span class="sp"></span><button class="btn ghost sm" id="cvOff">Disconnect</button>' : ''}</div>`;
+  el.innerHTML = `${note ? `<div class="card ${note === 'connected' ? '' : 'alert'}" style="margin-bottom:14px">${esc(CV_MSG[note] || note)}</div>` : ''}
+    <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Canva</h2>
+      <p class="note">For one-off hero pieces. Everyday posts and signage stay on Designs. Make a brand template in Hangr's Canva with data fields (text and image fields), then refresh. Needs Canva Pro or Teams.</p>
+      ${conn}<span class="note" id="cvMsg"></span></div>
+    <div class="card" style="margin-bottom:14px"><div class="row"><h2 style="margin:0">New design</h2><span class="sp"></span>${wkOrgSel('cvOrg', org, false)}</div>
+      ${!T.length ? `<p class="note">No brand templates with data fields yet${s.connected ? '. Make one in Canva, then press Refresh templates.' : '.'}</p>` : `
+      <div class="row" style="margin-top:8px"><select id="cvTpl">${T.map(t => `<option value="${t.id}">${esc(t.title || t.id)} (${fieldsOf(t).length} fields)</option>`).join('')}</select>
+        <select id="cvBrand"><option value="">Brand (optional)</option>${(brands || []).map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
+        <input id="cvTitle" placeholder="Design name" style="min-width:200px"></div>
+      <div id="cvFields" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px"><label class="note">Put the picture on a social post <select id="cvPost"><option value="">No</option>${(posts || []).map(p => `<option value="${p.id}">${esc(melParts(p.post_at).date)} ${esc(p.topic || 'post')}</option>`).join('')}</select></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="cvGo" ${s.connected ? '' : 'disabled'}>Fill in Canva</button><span class="note" id="cvGoMsg">Makes a new design in Hangr's Canva and brings back the picture. About a minute.</span></div>`}</div>
+    <div class="card scroll"><h2 style="margin-top:0">Designs made</h2>
+      ${!J.length ? '<p class="note">None yet for this client.</p>' : `<table><tr><th>When</th><th>Design</th><th>Status</th><th>Picture</th><th></th></tr>
+      ${J.map(j => `<tr><td>${new Date(j.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</td><td>${esc(j.title || T.find(t => t.id === j.template_id)?.title || '')}${j.error ? `<div class="note">${esc(j.error)}</div>` : ''}</td>
+        <td><span class="chip ${CV_ST[j.status]?.[1] || ''}">${CV_ST[j.status]?.[0] || j.status}</span></td>
+        <td>${(j.files || []).map(f => urls[f.path] ? `<a href="${urls[f.path]}" target="_blank" rel="noopener"><img src="${urls[f.path]}" style="height:60px;border-radius:4px;border:1px solid var(--line)"></a>` : '').join(' ')}</td>
+        <td>${j.edit_url ? `<a href="${esc(j.edit_url)}" target="_blank" rel="noopener">Open in Canva</a>` : ''}${j.status === 'failed' ? ` <button class="btn ghost sm" data-retry="${j.id}">Try again</button>` : ''}</td></tr>`).join('')}</table>`}</div>`;
+  const msg = t => { const m = $('#cvMsg'); if (m) m.textContent = t; };
+  const call = async (body) => { const r = await sb.functions.invoke('mkt-canva', { body });
+    if (r.error) throw new Error((await r.error.context?.json?.().catch(() => null))?.error || r.error.message);
+    if (r.data?.error) throw new Error(r.data.error); return r.data; };
+  const again = () => wkCanva(el, S.cvOrg);
+  $('#cvOrg').onchange = e => { S.cvOrg = e.target.value; again(); };
+  const sv = $('#cvSave'); if (sv) sv.onclick = async () => {
+    const { error: e } = await sb.rpc('mkt_canva_set_client', { p_client_id: $('#cvId').value, p_secret: $('#cvSec').value });
+    if (e) return msg(e.message); S.cvReset = false; again(); };
+  const re = $('#cvRe'); if (re) re.onclick = () => { S.cvReset = true; again(); };
+  const cn = $('#cvConn'); if (cn) cn.onclick = async () => { cn.disabled = true; msg('Opening Canva…');
+    try { location.href = (await call({ mode: 'connect' })).url; } catch (e) { msg(e.message); cn.disabled = false; } };
+  const off = $('#cvOff'); if (off) off.onclick = async () => { if (!confirm('Disconnect Canva? Filling templates stops until it is connected again.')) return;
+    try { await call({ mode: 'disconnect' }); again(); } catch (e) { msg(e.message); } };
+  const sy = $('#cvSync'); if (sy) sy.onclick = async () => { sy.disabled = true; msg('Reading templates from Canva…');
+    try { const r = await call({ mode: 'sync' }); msg(`${r.templates} template(s) with data fields.`); setTimeout(again, 800); } catch (e) { msg(e.message); sy.disabled = false; } };
+  el.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await call({ mode: 'fill', job_id: b.dataset.retry }); again(); } catch (e) { alert(e.message); b.disabled = false; } });
+  const ts = $('#cvTpl');
+  if (ts) {
+    const draw = () => { const t = T.find(x => x.id === ts.value);
+      $('#cvFields').innerHTML = fieldsOf(t).map(([k, d]) => `<label class="note" style="display:block;margin-top:6px">${esc(k)}${d.type === 'image' ? ' (photo)' : d.type === 'chart' ? ' (chart: not filled from here)' : ''}
+        ${d.type === 'text' ? `<textarea class="cvF" data-k="${esc(k)}" style="min-height:38px"></textarea>` : d.type === 'image' ? `<input type="file" accept="image/*" class="cvI" data-k="${esc(k)}">` : ''}</label>`).join(''); };
+    ts.onchange = draw; draw();
+    $('#cvGo').onclick = async () => {
+      const go = $('#cvGo'), gm = t => { $('#cvGoMsg').textContent = t; };
+      go.disabled = true; gm('Uploading…');
+      try {
+        const fields = {};
+        el.querySelectorAll('.cvF').forEach(i => { if (i.value.trim()) fields[i.dataset.k] = i.value.trim(); });
+        for (const i of el.querySelectorAll('.cvI')) if (i.files[0]) fields[i.dataset.k] = { path: (await mkUpload(org, 'canva-in', [i.files[0]]))[0].path };
+        if (!Object.keys(fields).length) throw new Error('Fill in at least one field.');
+        const t = T.find(x => x.id === ts.value);
+        const { data: job, error: e } = await sb.from('mkt_canva_jobs').insert({ org_id: org, template_id: t.id, brand_id: $('#cvBrand').value || null,
+          title: $('#cvTitle').value.trim() || t.title, fields, post_id: $('#cvPost').value || null }).select('id').single();
+        if (e) throw e;
+        await call({ mode: 'fill', job_id: job.id }); gm('Started. This list updates by itself.'); setTimeout(again, 1500);
+      } catch (e) { gm(e.message); go.disabled = false; }
+    };
+  }
+  if (J.some(j => ['queued', 'filling', 'exporting'].includes(j.status)))
+    cvTimer = setTimeout(() => { if (location.hash.startsWith('#/work/canva')) again(); }, 4000);
 }
