@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, sites: wkSites })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, sites: wkSites })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -440,7 +440,7 @@ async function wkBrands(el, brandArg) {
   const list = data || [];
   el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>Brand kits</h2>
       <p class="note">One kit per brand. A client can have more than one (Master Dry Cleaners and Dr Drapes are both under MDC). Every design uses its brand's logos, colours and fonts.</p>
-      <div class="row">${wkOrgSel('bkOrg', S.mkClients[0]?.org_id, false)}<input id="bkName" placeholder="Brand name"><button id="bkAdd">Add brand</button></div></div>
+      <div class="row">${wkOrgSel('bkOrg', S.mkClients[0]?.org_id, false)}<input id="bkName" placeholder="Brand name"><button class="btn" id="bkAdd">Add brand</button></div></div>
     <div class="card scroll"><table><tr><th>Brand</th><th>Client</th><th>Colours</th><th>Last changed</th></tr>
       ${list.map(b => `<tr class="click" data-b="${b.id}"><td>${esc(b.name)}${b.active ? '' : ' <span class="mu">(not in use)</span>'}</td><td>${esc(wkName(b.org_id))}</td>
         <td>${BR_COLOURS.map(([k]) => `<span title="${k}" style="display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid var(--line);background:${esc(b.colours?.[k] || '#fff')}"></span>`).join(' ')}</td><td>${mkWhen(b.updated_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">No brands yet.</td></tr>'}
@@ -460,7 +460,7 @@ async function wkBrandEdit(box, id) {
   const c = Object.assign({ primary: '#16202E', accent: '#B0894F', ink: '#16202E', paper: '#FFFFFF' }, b.colours || {});
   const fontSel = (fid, v) => `<select id="${fid}">${[...new Set([v, ...HangrDesign.FONTS])].map(f => `<option ${f === v ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`;
   const logoBox = (k, label, bg) => `<div style="flex:1;min-width:220px"><b>${label}</b><div id="bl_${k}" style="height:90px;margin:6px 0;border:1px solid var(--line);border-radius:6px;background:${bg};display:flex;align-items:center;justify-content:center;padding:10px">${b[k] ? `<img src="${b[k]}" style="max-height:70px;max-width:100%">` : '<span class="mu">none</span>'}</div>
-    <input type="file" id="bf_${k}" accept="image/svg+xml,image/png"><button class="ghost" id="bx_${k}">Remove</button></div>`;
+    <input type="file" id="bf_${k}" accept="image/svg+xml,image/png"><button class="btn ghost" id="bx_${k}">Remove</button></div>`;
   box.innerHTML = `<div class="card" style="margin-top:14px"><h2>${esc(b.name)} <span class="mu">${esc(wkName(b.org_id))}</span></h2>
     <div class="row" style="align-items:flex-start;gap:24px"><div style="flex:1;min-width:320px">
       <label>Brand name<input id="be_name" value="${esc(b.name)}"></label>
@@ -476,7 +476,7 @@ async function wkBrandEdit(box, id) {
       <label>Stores (one per line, shown on posters)<textarea id="be_stores">${esc((b.stores || []).map(s => s.name).join('\n'))}</textarea></label>
       <label>Notes (Hangr only)<textarea id="be_notes">${esc(b.notes || '')}</textarea></label>
       <label class="row" style="gap:6px"><input type="checkbox" id="be_active" ${b.active ? 'checked' : ''} style="width:auto">In use</label>
-      <div class="row"><button id="beSave" class="primary">Save</button><button id="bePrint" class="ghost">Print the brand kit</button><span id="beMsg" class="note"></span></div>
+      <div class="row"><button class="btn" id="beSave">Save</button><button class="btn ghost" id="bePrint">Print the brand kit</button><span id="beMsg" class="note"></span></div>
     </div><div style="flex:0 0 auto"><b>Brand kit page</b><div id="beKit" style="margin-top:6px"></div></div></div></div>`;
   const cur = () => ({ ...b, name: $('#be_name').value.trim() || b.name, colours: Object.fromEntries(BR_COLOURS.map(([k]) => [k, $('#bc_' + k).value])),
     font_head: $('#be_fh').value, font_body: $('#be_fb').value, tagline: $('#be_tag').value.trim() || null, tone: $('#be_tone').value.trim() || null,
@@ -514,7 +514,7 @@ async function wkDesigns(el, dArg) {
   el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>New design</h2>
       <div class="row"><select id="dsBrand">${S.mkBrands.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(wkName(b.org_id))})</option>`).join('')}</select>
         <select id="dsTpl">${Object.entries(T).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select>
-        <input id="dsTitle" placeholder="Name, e.g. Winter doonas June"><button id="dsNew">Start</button></div>
+        <input id="dsTitle" placeholder="Name, e.g. Winter doonas June"><button class="btn" id="dsNew">Start</button></div>
       <p class="note">Fill in the words and see it as you type. Print it straight away, or press Render files for a PNG and print-ready PDF (3 mm bleed), then send it to the client to approve.</p></div>
     <div class="card scroll"><table><tr><th>Design</th><th>Brand</th><th>Type</th><th>Status</th><th>Changed</th></tr>
       ${(data || []).map(d => { const [t, c] = DS_STATUS[d.status] || [d.status, '']; return `<tr class="click" data-d="${d.id}"><td>${esc(d.title || 'Untitled')}</td><td>${esc(bn(d.brand_id))}</td><td>${esc(T[d.template]?.name || d.template)}</td>
@@ -540,17 +540,17 @@ async function wkDesignEdit(box, id) {
   let photoUrl = f.photo ? urls[f.photo] : null;
   const input = ([k, label, type, def]) => type === 'textarea' ? `<label>${esc(label)}<textarea id="df_${k}" style="min-height:${k === 'prices' ? 220 : 70}px">${esc(f[k] ?? '')}</textarea></label>`
     : type === 'select' ? `<label>${esc(label)}<select id="df_${k}">${def.map(o => `<option ${o === f[k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`
-    : type === 'photo' ? `<label>${esc(label)}<input type="file" id="df_photo_file" accept="image/*"></label><div class="row"><span id="df_photo_name" class="note">${f.photo ? esc(f.photo.split('/').pop()) : 'No photo'}</span><button class="ghost" id="df_photo_x">Remove photo</button></div>`
+    : type === 'photo' ? `<label>${esc(label)}<input type="file" id="df_photo_file" accept="image/*"></label><div class="row"><span id="df_photo_name" class="note">${f.photo ? esc(f.photo.split('/').pop()) : 'No photo'}</span><button class="btn ghost" id="df_photo_x">Remove photo</button></div>`
     : `<label>${esc(label)}<input id="df_${k}" value="${esc(f[k] ?? '')}"></label>`;
   const [st, sc] = DS_STATUS[d.status] || [d.status, ''];
   box.innerHTML = `<div class="card" style="margin-top:14px"><h2>${esc(d.title || 'Untitled')} <span class="mu">${esc(brand.name)} · ${esc(t.name)}</span></h2>
     <div class="row" style="align-items:flex-start;gap:24px"><div style="flex:1;min-width:300px">
       <label>Name<input id="df__title" value="${esc(d.title || '')}"></label>${t.fields.map(input).join('')}
-      <div class="row" style="margin-top:8px"><button id="dsSave">Save</button><button id="dsPrint" class="ghost">Print / save PDF now</button>
-        <button id="dsRender" class="primary">Render files</button><button id="dsDel" class="ghost">Delete</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="dsSave">Save</button><button class="btn ghost" id="dsPrint">Print / save PDF now</button>
+        <button class="btn" id="dsRender">Render files</button><button class="btn ghost" id="dsDel">Delete</button></div>
       <div id="dsMsg" class="note" style="margin-top:6px"><span class="chip ${sc}">${st}</span> ${d.status === 'failed' ? esc(d.error || '') : d.status === 'queued' || d.status === 'rendering' ? 'The renderer runs every two hours in working hours; it also runs when started from GitHub.' : ''}</div>
       ${(d.files || []).length ? `<div style="margin-top:10px"><b>Files</b>${mkFiles(d.files, urls)}</div>
-        <div class="row" style="margin-top:8px">${d.item_id ? '<span class="chip brass">Sent to the client to approve</span>' : `<button id="dsSend" class="primary">Send to client to approve</button>`}</div>` : ''}
+        <div class="row" style="margin-top:8px">${d.item_id ? '<span class="chip brass">Sent to the client to approve</span>' : `<button class="btn" id="dsSend">Send to client to approve</button>`}</div>` : ''}
     </div><div style="flex:0 0 auto"><div id="dsPrev"></div></div></div></div>`;
   const cur = () => { const o = { ...f }; t.fields.forEach(([k, , type]) => { if (type !== 'photo') o[k] = $('#df_' + k).value; }); return o; };
   const px = HangrDesign.pixelSize(d.template);
@@ -589,5 +589,224 @@ async function wkDesignEdit(box, id) {
     if (e) return msg(e.message);
     await sb.from('mkt_designs').update({ item_id: it.id }).eq('id', d.id);
     msg('Sent. It is in the client\'s To approve list and in Workroom › Approvals.'); send.remove();
+  };
+}
+
+/* ================= Social calendar (step 4, migration 0096, function mkt-social) =================
+   Hangr plans each client's month of posts here; Claude writes the captions in the brand's voice; the client approves
+   each post as an ordinary approval item; the approved month is exported as SocialPilot's bulk-upload CSV
+   (caption, image links, date and time) and loaded into SocialPilot by hand, one upload per client and network. */
+const SOC_CH = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['google', 'Google'], ['linkedin', 'LinkedIn']];
+const SOC_TOPICS = ['care tip', 'stain of the week', 'before and after', 'team', 'seasonal', 'offer', 'review', 'news', 'service spotlight'];
+const SOC_ST = { draft: ['Draft', ''], awaiting: ['With client', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], exported: ['In SocialPilot', 'brass'], posted: ['Posted', 'ok'], cancelled: ['Dropped', ''] };
+const socChip = s => { const [t, c] = SOC_ST[s] || [s, '']; return `<span class="chip ${c}">${esc(t)}</span>`; };
+const melParts = iso => { const d = new Date(iso); return { date: d.toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }), time: d.toLocaleTimeString('en-GB', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit' }) }; };
+function melToIso(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  let off = '+10:00';
+  try {
+    const n = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', timeZoneName: 'longOffset' }).formatToParts(new Date(`${date}T${time}:00Z`)).find(p => p.type === 'timeZoneName')?.value || '';
+    const m = n.match(/GMT([+-]\d{2}):?(\d{2})?/); if (m) off = `${m[1]}:${m[2] || '00'}`;
+  } catch { /* old browser: assume standard time */ }
+  return new Date(`${date}T${time}:00${off}`).toISOString();
+}
+const socNextMonth = () => { const t = melParts(new Date().toISOString()).date; let [y, m] = t.split('-').map(Number); if (+t.slice(8) >= 10) { m++; if (m > 12) { m = 1; y++; } } return `${y}-${String(m).padStart(2, '0')}`; };
+const socRange = mo => { const [y, m] = mo.split('-').map(Number); const nx = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; return [melToIso(`${mo}-01`, '00:00'), melToIso(`${nx}-01`, '00:00')]; };
+const socImg = f => /^image\/(png|jpe?g|webp|gif)$/.test(f.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(f.name || f.path || '');
+
+async function wkSocial(el, orgArg) {
+  const org = orgArg || S.socOrg || S.mkClients[0]?.org_id;
+  if (!org) { el.innerHTML = '<p class="note">No clients yet.</p>'; return; }
+  S.socOrg = org; S.socMonth = S.socMonth || socNextMonth();
+  const month = S.socMonth, [from, to] = socRange(month);
+  const [{ data: posts, error }, { data: brands }, { data: designs }, { data: spend }] = await Promise.all([
+    sb.from('mkt_social_posts').select('*').eq('org_id', org).gte('post_at', from).lt('post_at', to).order('post_at'),
+    sb.from('mkt_brands').select('id,name,org_id').eq('org_id', org).eq('active', true).order('name'),
+    sb.from('mkt_designs').select('id,title,brand_id,template,status,files').eq('org_id', org).order('updated_at', { ascending: false }).limit(200),
+    sb.from('mkt_ai_log').select('cost_usd').eq('org_id', org).gte('created_at', from).lt('created_at', to)]);
+  if (error) return mkErr(el, error);
+  // a post linked to a design picks up the design's picture once the renderer has made it
+  for (const p of posts || []) {
+    const d = p.design_id && (designs || []).find(x => x.id === p.design_id);
+    const png = d && (d.files || []).find(socImg);
+    if (png && !(p.media || []).some(m => m.path === png.path)) {
+      p.media = [png]; await sb.from('mkt_social_posts').update({ media: p.media, updated_at: new Date().toISOString() }).eq('id', p.id);
+    }
+  }
+  const P = posts || [], bn = id => (brands || []).find(b => b.id === id)?.name || '';
+  const urls = await mkUrls(P.flatMap(p => (p.media || []).filter(socImg).map(m => m.path)));
+  const count = s => P.filter(p => p.status === s).length, spent = (spend || []).reduce((a, r) => a + Number(r.cost_usd || 0), 0);
+  const [y, m] = month.split('-').map(Number), days = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const today = melParts(new Date().toISOString()).date;
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
+  while (cells.length % 7) cells.push(null);
+  const cell = d => !d ? '<div class="socd mu"></div>' : `<div class="socd${d === today ? ' today' : ''}" data-day="${d}"><div class="socn">${+d.slice(8)}</div>
+    ${P.filter(p => melParts(p.post_at).date === d).map(p => { const img = (p.media || []).find(socImg);
+      return `<div class="socp" data-p="${p.id}">${img && urls[img.path] ? `<img src="${urls[img.path]}" alt="">` : ''}<div><b>${melParts(p.post_at).time}</b> ${esc(p.topic || 'post')}<br>${socChip(p.status)}${p.status === 'cancelled' ? '' : ` <span class="mu">${(p.channels || []).map(c => c[0].toUpperCase()).join(' ')}</span>`}</div></div>`; }).join('')}</div>`;
+  el.innerHTML = `<style>
+      .socg{display:grid;grid-template-columns:repeat(7,minmax(118px,1fr));gap:4px;min-width:840px}.socg>.h{font-size:12px;color:var(--mute);padding:2px 4px}
+      .socd{min-height:96px;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff;cursor:pointer}.socd.today{border-color:var(--brass)}.socn{font-size:12px;color:var(--mute)}
+      .socp{display:flex;gap:5px;align-items:flex-start;font-size:12px;border-top:1px solid var(--line);padding:3px 0;line-height:1.3}.socp img{width:34px;height:34px;object-fit:cover;border-radius:4px}
+      .socp:hover{background:var(--accent-soft)}</style>
+    <div class="card" style="margin-bottom:14px"><div class="row">${wkOrgSel('soOrg', org, false)}<label class="note">Month <input type="month" id="soMonth" value="${month}"></label>
+      <span class="sp"></span><span class="note">${P.length} posts: ${Object.keys(SOC_ST).filter(count).map(s => `${count(s)} ${SOC_ST[s][0].toLowerCase()}`).join(', ') || 'none yet'}${spent ? ` · Claude US$${spent.toFixed(2)} this month` : ''}</span></div>
+      ${(brands || []).length ? `<h2 style="margin-top:12px">Write the month with Claude</h2>
+      <div class="row"><select id="soBrand">${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
+        <label class="note">Posts <input id="soCount" type="number" min="1" max="31" value="12" style="width:64px"></label>
+        ${SOC_CH.map(([k, t]) => `<label class="note"><input type="checkbox" class="soCh" value="${k}" ${k !== 'linkedin' ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <textarea id="soNotes" placeholder="Anything Claude should know this month: news, events, what to push, what to avoid" style="margin-top:8px;min-height:60px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="soWrite">Write ${esc(new Date(y, m - 1, 1).toLocaleDateString('en-AU', { month: 'long' }))}'s posts</button>
+        <button class="btn ghost" id="soAdd">Add a post by hand</button><span class="note" id="soMsg">Claude writes drafts only. You check them, then send them to the client.</span></div>`
+      : `<p class="note">Add a brand kit for this client first (Workroom › Brand kits).</p>`}</div>
+    <div class="row" style="margin-bottom:10px"><button class="btn" id="soSend" ${count('draft') + count('changes') ? '' : 'disabled'}>Send ${count('draft') + count('changes')} draft${count('draft') + count('changes') === 1 ? '' : 's'} to the client</button>
+      <button class="btn ghost" id="soExp" ${count('approved') + count('exported') ? '' : 'disabled'}>Export for SocialPilot</button></div>
+    <div id="soX"></div><div class="card scroll"><div class="socg">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(cell).join('')}</div></div>
+    <div id="soEd"></div>`;
+  const reload = () => wkSocial(el, org);
+  $('#soOrg').onchange = e => { S.socOrg = e.target.value; location.hash = `#/work/social/${e.target.value}`; };
+  $('#soMonth').onchange = e => { if (e.target.value) { S.socMonth = e.target.value; reload(); } };
+  el.querySelectorAll('[data-p]').forEach(x => x.onclick = ev => { ev.stopPropagation(); socEdit($('#soEd'), P.find(p => p.id === x.dataset.p), brands, designs, urls, reload); });
+  el.querySelectorAll('[data-day]').forEach(x => x.onclick = () => socEdit($('#soEd'), { org_id: org, brand_id: brands?.[0]?.id, post_at: melToIso(x.dataset.day, '12:15'), topic: 'care tip', caption: '', channels: ['facebook', 'instagram'], media: [], status: 'draft' }, brands, designs, urls, reload));
+  const add = $('#soAdd'); if (add) add.onclick = () => socEdit($('#soEd'), { org_id: org, brand_id: $('#soBrand').value, post_at: melToIso(`${month}-01`, '12:15'), topic: 'care tip', caption: '', channels: ['facebook', 'instagram'], media: [], status: 'draft' }, brands, designs, urls, reload);
+  const w = $('#soWrite');
+  if (w) w.onclick = async () => {
+    const msg = $('#soMsg'); w.disabled = true; msg.textContent = 'Claude is writing the month. This takes a minute or two…';
+    try {
+      const r = await sb.functions.invoke('mkt-social', { body: { mode: 'plan', org_id: org, brand_id: $('#soBrand').value, month, count: +$('#soCount').value || 12,
+        channels: [...el.querySelectorAll('.soCh:checked')].map(c => c.value), notes: $('#soNotes').value } });
+      if (r.error) throw new Error((await r.error.context?.json?.().catch(() => null))?.error || r.error.message);
+      if (r.data?.error) throw new Error(r.data.error);
+      msg.textContent = `Added ${r.data.added} draft posts (US$${Number(r.data.cost_usd || 0).toFixed(2)}).`; setTimeout(reload, 900);
+    } catch (e) { msg.textContent = e.message; w.disabled = false; }
+  };
+  $('#soSend').onclick = async () => {
+    const ids = P.filter(p => ['draft', 'changes'].includes(p.status)).map(p => p.id);
+    const noImg = P.filter(p => ids.includes(p.id) && (p.channels || []).includes('instagram') && !(p.media || []).some(socImg)).length;
+    const c = S.mkClients.find(x => x.org_id === org);
+    if (!confirm(`${c?.standing ? 'This client has standing approval, so these go straight to Approved.' : 'Send these to the client to approve?'}\n${ids.length} post(s)${noImg ? `\n${noImg} Instagram post(s) still have no picture.` : ''}`)) return;
+    const { data: n, error: e } = await sb.rpc('mkt_social_send', { p_org: org, p_ids: ids });
+    if (e) return alert(e.message); alert(`${n} sent.`); reload();
+  };
+  $('#soExp').onclick = () => socExport($('#soX'), P, org, month, bn, reload);
+}
+
+function socEdit(box, p, brands, designs, urls, reload) {
+  const { date, time } = melParts(p.post_at), sent = ['awaiting', 'approved', 'exported', 'posted'].includes(p.status);
+  const withFiles = (designs || []).filter(d => (d.files || []).some(socImg));
+  box.innerHTML = `<div class="card" style="margin-top:14px"><div class="row"><h2 style="margin:0">${p.id ? 'Post' : 'New post'}</h2>${p.id ? socChip(p.status) : ''}${p.source === 'claude' ? '<span class="chip">written by Claude</span>' : ''}<span class="sp"></span><button class="btn ghost sm" id="seX">Close</button></div>
+    ${p.client_note ? `<div class="card alert" style="margin-top:8px">Client: ${esc(p.client_note)}</div>` : ''}
+    ${p.status === 'exported' ? '<p class="note">Already loaded into SocialPilot: change it there too.</p>' : sent ? '<p class="note">The client has seen this one. Saving a change makes it a draft again, to send back for approval.</p>' : ''}
+    <div class="row" style="align-items:flex-start;gap:20px;margin-top:8px"><div style="flex:1;min-width:300px">
+      <div class="row"><input type="date" id="seDate" value="${date}"><input type="time" id="seTime" value="${time}">
+        <select id="seBrand">${(brands || []).map(b => `<option value="${b.id}" ${b.id === p.brand_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
+        <select id="seTopic">${SOC_TOPICS.map(t => `<option ${t === p.topic ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row" style="margin-top:6px">${SOC_CH.map(([k, t]) => `<label class="note"><input type="checkbox" class="seCh" value="${k}" ${(p.channels || []).includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <textarea id="seCap" style="margin-top:8px;min-height:170px">${esc(p.caption)}</textarea><div class="note" id="seLen"></div>
+      ${p.image_idea ? `<p class="note">Picture idea: ${esc(p.image_idea)}</p>` : ''}
+      <div class="row" style="margin-top:6px">${p.id ? `<input id="seInstr" placeholder="Tell Claude what to change (shorter, mention Werribee…)" style="flex:1;min-width:220px"><button class="btn ghost" id="seRe">Rewrite with Claude</button>` : ''}</div>
+    </div><div style="flex:0 0 260px"><b>Picture</b>
+      <div id="seMedia">${(p.media || []).map(f => urls[f.path] ? `<img src="${urls[f.path]}" style="width:100%;border-radius:6px;border:1px solid var(--line);margin-top:6px">` : `<div class="note">${esc(f.name || f.path.split('/').pop())}</div>`).join('') || '<p class="note">None yet. Instagram needs one.</p>'}</div>
+      <label class="note" style="display:block;margin-top:6px">Upload a photo <input type="file" id="seFile" accept="image/*"></label>
+      ${withFiles.length ? `<label class="note" style="display:block;margin-top:6px">Or use a design <select id="seDes"><option value="">–</option>${withFiles.map(d => `<option value="${d.id}" ${d.id === p.design_id ? 'selected' : ''}>${esc(d.title || d.template)}</option>`).join('')}</select></label>` : ''}
+      ${p.id ? `<button class="btn ghost sm" id="seMake" style="margin-top:6px">Make a design for this post</button>` : ''}
+      ${(p.media || []).length ? `<button class="btn ghost sm" id="seNoImg" style="margin-top:6px">Remove picture</button>` : ''}</div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="seSave">Save</button>${p.id ? `<button class="btn ghost" id="seDel">${p.status === 'draft' && !p.item_id ? 'Delete' : 'Drop this post'}</button>` : ''}<span class="note" id="seMsg"></span></div></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const msg = s => { $('#seMsg').textContent = s; };
+  let media = [...(p.media || [])], designId = p.design_id || null;
+  const len = () => { const n = $('#seCap').value.length, ch = [...box.querySelectorAll('.seCh:checked')].map(c => c.value);
+    $('#seLen').textContent = `${n} characters${ch.includes('google') && n > 1500 ? ' · too long for Google (1,500)' : ''}${ch.includes('instagram') && n > 2200 ? ' · too long for Instagram (2,200)' : ''}`; };
+  len(); $('#seCap').oninput = len; box.querySelectorAll('.seCh').forEach(c => c.onchange = len);
+  $('#seX').onclick = () => { box.innerHTML = ''; };
+  $('#seFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; msg('Uploading…');
+    try { media = await mkUpload(p.org_id, 'social', [f]); designId = null; msg('Photo added; press Save.'); $('#seMedia').innerHTML = `<p class="note">${esc(f.name)}</p>`; } catch (err) { msg(err.message); } };
+  const ds = $('#seDes'); if (ds) ds.onchange = () => { const d = withFiles.find(x => x.id === ds.value); if (!d) return; designId = d.id; media = [(d.files || []).find(socImg)]; msg('Design picture chosen; press Save.'); };
+  const nx = $('#seNoImg'); if (nx) nx.onclick = () => { media = []; designId = null; $('#seMedia').innerHTML = '<p class="note">Removed; press Save.</p>'; };
+  const vals = () => ({ post_at: melToIso($('#seDate').value, $('#seTime').value), brand_id: $('#seBrand').value || null, topic: $('#seTopic').value,
+    channels: [...box.querySelectorAll('.seCh:checked')].map(c => c.value), caption: $('#seCap').value.trim(), media, design_id: designId, updated_at: new Date().toISOString() });
+  $('#seSave').onclick = async () => {
+    const v = vals(); if (!v.post_at) return msg('Pick a date and time.'); if (!v.channels.length) return msg('Tick at least one network.');
+    if (p.status === 'exported' && !confirm('This post is already in SocialPilot. Save here anyway (and change it in SocialPilot yourself)?')) return;
+    if (['awaiting', 'approved'].includes(p.status)) v.status = 'draft';
+    const r = p.id ? await sb.from('mkt_social_posts').update(v).eq('id', p.id) : await sb.from('mkt_social_posts').insert({ ...v, org_id: p.org_id, status: 'draft' });
+    if (r.error) return msg(r.error.message); reload();
+  };
+  const del = $('#seDel');
+  if (del) del.onclick = async () => {
+    if (p.status === 'draft' && !p.item_id) { if (!confirm('Delete this draft?')) return; const { error: e } = await sb.from('mkt_social_posts').delete().eq('id', p.id); if (e) return msg(e.message); return reload(); }
+    if (!confirm(p.status === 'exported' ? 'Drop this post? Delete it in SocialPilot as well.' : 'Drop this post? It comes off the client\'s list.')) return;
+    const { error: e } = await sb.from('mkt_social_posts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', p.id);
+    if (!e && p.item_id) await sb.from('mkt_items').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', p.item_id);
+    if (e) return msg(e.message); reload();
+  };
+  const re = $('#seRe');
+  if (re) re.onclick = async () => {
+    re.disabled = true; msg('Claude is rewriting…');
+    try {
+      const r = await sb.functions.invoke('mkt-social', { body: { mode: 'rewrite', post_id: p.id, instruction: $('#seInstr').value } });
+      if (r.error) throw new Error((await r.error.context?.json?.().catch(() => null))?.error || r.error.message);
+      if (r.data?.error) throw new Error(r.data.error);
+      $('#seCap').value = r.data.caption; len(); msg('Rewritten. Press Save to keep it.');
+    } catch (e) { msg(e.message); }
+    re.disabled = false;
+  };
+  const mk = $('#seMake');
+  if (mk) mk.onclick = async () => {
+    const v = vals(), tpl = (v.channels || []).includes('instagram') ? 'post-portrait' : 'post-square';
+    const fields = Object.assign(HangrDesign.defaults(tpl), { eyebrow: v.topic, headline: (v.caption.split(/[.!?\n]/)[0] || '').slice(0, 60), body: '', cta: '' });
+    const { data: d, error: e } = await sb.from('mkt_designs').insert({ org_id: p.org_id, brand_id: v.brand_id, template: tpl, title: `Post ${$('#seDate').value} ${v.topic}`, fields }).select('id').single();
+    if (e) return msg(e.message);
+    await sb.from('mkt_social_posts').update({ design_id: d.id, updated_at: new Date().toISOString() }).eq('id', p.id);
+    window.open(`#/work/designs/${d.id}`, '_blank'); msg('Design opened in a new tab. Render it there; the picture lands on this post automatically.');
+  };
+}
+
+function socExport(box, P, org, month, bn, reload) {
+  box.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>Export for SocialPilot</h2>
+    <p class="note">SocialPilot takes one bulk upload per set of accounts, so export each network on its own and pick that client's account when you upload (SocialPilot › Bulk Scheduling). Columns: caption, picture links, date and time. Picture links stay valid for 30 days.</p>
+    <div class="row"><select id="sxCh">${SOC_CH.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+      <select id="sxFmt"><option value="ymd">2027-01-15 12:15 (year-month-day)</option><option value="dmy">15/01/2027 12:15 (day/month/year)</option><option value="mdy">01/15/2027 12:15 PM (month/day/year)</option></select>
+      <label class="note"><input type="checkbox" id="sxHead"> Header row</label><label class="note"><input type="checkbox" id="sxAgain"> Include ones already exported</label>
+      <button class="btn" id="sxGo">Download CSV</button><button class="btn ghost" id="sxImg">Download the pictures</button></div>
+    <p class="note">The date format must match SocialPilot › Your Profile › Date and Time. Check the first upload against SocialPilot's own sample file.</p><div id="sxOut"></div></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const pick = () => {
+    const ch = $('#sxCh').value, again = $('#sxAgain').checked, now = Date.now(), use = [], skip = [];
+    for (const p of P.filter(x => (x.channels || []).includes(ch))) {
+      const why = !['approved', ...(again ? ['exported'] : [])].includes(p.status) ? (p.status === 'exported' ? null : `not approved (${SOC_ST[p.status]?.[0] || p.status})`)
+        : new Date(p.post_at).getTime() < now + 15 * 60e3 ? 'date has passed' : ch === 'instagram' && !(p.media || []).some(socImg) ? 'no picture (Instagram needs one)'
+        : ch === 'google' && p.caption.length > 1500 ? 'over 1,500 characters' : '';
+      if (why === null) continue; (why ? skip : use).push(why ? [p, why] : p);
+    }
+    return { ch, use, skip };
+  };
+  const fmt = iso => { const { date, time } = melParts(iso), [y, m, d] = date.split('-'), f = $('#sxFmt').value;
+    if (f === 'dmy') return `${d}/${m}/${y} ${time}`; if (f === 'mdy') { let [h, mi] = time.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${m}/${d}/${y} ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')} ${ap}`; }
+    return `${date} ${time}`; };
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const name = () => (S.mkClients.find(c => c.org_id === org)?.name || 'client').replace(/[^\w]+/g, '-').toLowerCase();
+  const save = (blob, file) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  $('#sxGo').onclick = async () => {
+    const { ch, use, skip } = pick(), out = $('#sxOut');
+    if (!use.length) { out.innerHTML = `<p class="note">Nothing ready for ${ch}.</p>${skip.length ? `<ul>${skip.map(([p, w]) => `<li>${mkWhen(p.post_at)}: ${esc(w)}</li>`).join('')}</ul>` : ''}`; return; }
+    const paths = use.flatMap(p => (p.media || []).filter(socImg).map(m => m.path));
+    const { data: signed } = paths.length ? await sb.storage.from('marketing').createSignedUrls(paths, 30 * 86400) : { data: [] };
+    const link = Object.fromEntries((signed || []).map(s => [s.path, s.signedUrl]));
+    const rows = use.map(p => [q(p.caption), q((p.media || []).filter(socImg).map(m => link[m.path]).filter(Boolean).slice(0, 20).join(';')), q(fmt(p.post_at))].join(','));
+    if ($('#sxHead').checked) rows.unshift('Caption,Image URL,Date Time');
+    save(new Blob(['﻿' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), `socialpilot-${name()}-${month}-${ch}.csv`);
+    out.innerHTML = `<p>${use.length} post(s) in the file.${skip.length ? ` Left out:` : ''}</p>${skip.length ? `<ul>${skip.map(([p, w]) => `<li>${mkWhen(p.post_at)} ${esc(bn(p.brand_id))}: ${esc(w)}</li>`).join('')}</ul>` : ''}
+      <button class="btn" id="sxDone">I've loaded it into SocialPilot</button> <span class="note">marks these ${use.length} as In SocialPilot</span>`;
+    $('#sxDone').onclick = async () => { const { error: e } = await sb.rpc('mkt_social_mark_exported', { p_org: org, p_ids: use.map(p => p.id) }); if (e) return alert(e.message); reload(); };
+  };
+  $('#sxImg').onclick = async () => {
+    const { use } = pick(), files = use.flatMap(p => (p.media || []).filter(socImg).map((m, i) => [p, m, i]));
+    if (!files.length) return alert('No pictures to download.');
+    const u = await mkUrls(files.map(([, m]) => m.path));
+    for (const [p, m, i] of files) {
+      const r = await fetch(u[m.path]); if (!r.ok) continue;
+      const { date, time } = melParts(p.post_at), ext = (m.name || m.path).split('.').pop();
+      save(await r.blob(), `${date}-${time.replace(':', '')}${i ? '-' + (i + 1) : ''}.${ext}`); await new Promise(ok => setTimeout(ok, 400));
+    }
   };
 }
