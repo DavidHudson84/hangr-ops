@@ -25,7 +25,7 @@ const PRICE = { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 }; // US$ per mill
 const LAYOUTS: Record<string, string> = {
   steps: "How it works: 3 to 6 numbered steps, each an icon, a short title (2-5 words) and one sentence.",
   tips: "Tips as cards: 3 to 6 tips, each an icon, a short title and one or two short sentences.",
-  dos_donts: "Do and don't: 3 to 5 short 'do' lines and 3 to 5 short 'don't' lines (put them in dos and donts, leave items empty).",
+  dos_donts: "Do and don't: 3 to 5 short 'do' lines and 3 to 5 short 'don't' lines (put them in dos and donts, leave items empty). The columns are headed Do and Don't, so don't start the lines with 'Do' or 'Don't'.",
   schedule: "How often: 3 to 7 rows, each an item (title), an optional short note (text) and how often in 'when' (e.g. 'Once a year', 'Every 6 months', 'End of winter').",
   care_symbols: "Care symbols guide: 6 to 16 care-label symbols chosen from the symbol list; for each give the symbol code, leave title empty (the standard meaning is printed for you) and optionally a short practical tip in text.",
   before_after: "Before and after: two photos supplied by the business; write the title and 2 to 4 short points (items) about what changed. Describe only what the notes say was done.",
@@ -50,7 +50,7 @@ const addUsage = (a: any, b: any) => ({ input_tokens: (a?.input_tokens ?? 0) + (
 
 const VOICE = `Writing rules:
 - Australian English and spelling (colour, fibre, organise, mould). Plain, warm, specific, short. Like a good local business owner explaining it at the counter.
-- Infographic text is read at a glance: titles 2-6 words, item text one sentence of at most 16 words. The whole infographic under about 130 words.
+- Infographic text is read at a glance: titles 2-6 words in sentence case (only the first word and names capitalised), item text one sentence of at most 16 words. The whole infographic under about 130 words.
 - No AI tells: never "elevate", "delve", "unlock", "game-changer", "seamless", "look no further", "we've got you covered", "whether you're", em dashes, or exclamation marks.
 - NEVER mention prices, costs, dollar amounts, discounts, "free", "cheap", "affordable" or "value". Not even "from $".
 - Never invent facts: no statistics, percentages, years, awards, guarantees, turnaround times, staff names, customer names or results unless the sources below state them word for word. Numbers you may use: care temperatures and how-often guidance that is well-established care knowledge.
@@ -109,7 +109,7 @@ function checkContent(c: any, caption: string, srcText: string): { kind: string;
   for (const t of [...textsOf(c), caption || ""]) {
     if (PRICE_RE.test(t)) out.push({ kind: "price", text: `Mentions price or cost: "${t}"` });
     if (/—|–/.test(t)) out.push({ kind: "style", text: `Dash in: "${t}"` });
-    for (const n of t.match(/\d+(\.\d+)?\s?%|\b\d{2,}\b/g) ?? []) {
+    for (const n of t.replace(/\(?0\d\)?[\s\d]{8,}/g, " ").match(/\d+(\.\d+)?\s?%|\b\d{2,}\b/g) ?? []) {
       if (/°|degrees/.test(t) || /^(30|40|60|110|150|200)$/.test(n)) continue;
       if (!srcText.includes(n.replace(/\s/g, ""))) out.push({ kind: "number", text: `Number "${n}" isn't in the website text; check it: "${t}"` });
     }
@@ -233,7 +233,7 @@ Deno.serve(async (req) => {
   if (!topic) return json({ error: "Say what the infographic is about." }, 400);
   const notes = String(g ? g.notes ?? "" : p.notes ?? "").trim().slice(0, 3000);
   const src = await sources(brand, prof, service, topic);
-  const srcText = src.map((s) => s.text).join("\n") + "\n" + [prof?.strengths, prof?.audience, brand.notes, brand.tagline,
+  const srcText = src.map((s) => s.text).join("\n") + "\n" + [brand.phone, String(brand.phone || "").replace(/\D/g, ""), brand.website, prof?.strengths, prof?.audience, brand.notes, brand.tagline,
     ...(prof?.services ?? []).map((s: any) => s.notes)].filter(Boolean).join("\n");
 
   const system = `You write branded infographics for a small Melbourne business, made by Hangr Marketing. Hangr checks every fact before the business owner approves it.\n\n${VOICE}\n\nIcons you can use: ${ICONS.join(", ")}. Pick the icon that best matches each item.${layout === "care_symbols" ? `\nCare symbol codes (ISO 3758): ${SYMBOLS.join(", ")}.` : ""}\n\nIn 'sources', list every factual claim: 'website' with the page URL when a website page says it, 'service_notes' or 'brand' when those say it, otherwise 'general' (well-established care knowledge, which Hangr will check). Don't include claims you can't support.`;
