@@ -193,7 +193,7 @@ Deno.serve(async (req) => {
     }
 
     // keywords: each service on its own (+ Melbourne), and each service x suburb; store suburbs first
-    const svcs = (prof.services ?? []).map((x: any) => String(x.name || "").toLowerCase().trim()).filter(Boolean);
+    const svcs = (prof.services ?? []).map((x: any) => String(x.name || "").toLowerCase().replace(/\s*&\s*/g, " and ").replace(/[,/]+/g, " ").replace(/\s+services?$/, "").replace(/\s+/g, " ").trim()).filter(Boolean);
     const subs: string[] = prof.suburbs ?? [];
     const home = new Set((prof.home_suburbs ?? []).map((x: string) => x.toLowerCase()));
     const kws: any[] = [];
@@ -245,7 +245,7 @@ Deno.serve(async (req) => {
       (drops ?? []).length ? `Recent news the business sent us:\n${(drops ?? []).map((d: any) => `- ${String(d.note).slice(0, 300)}`).join("\n")}` : "",
       auditLines.length ? `From the latest SEO audit of the site:\n${auditLines.map((x) => `- ${x}`).join("\n")}` : "",
       p.notes ? `Notes from Hangr: ${String(p.notes).slice(0, 2000)}` : "",
-      `Today is ${new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Melbourne", day: "numeric", month: "long", year: "numeric" })} in Melbourne. Suggest 5 blog posts that would each win a real local Google search and bring in work. Each must target a different keyword, be clearly different from every existing post above, and suit the season where it helps. Mix: at least one local (suburb) post, one answering a question people type into Google, one about a service. Never involve prices.`,
+      `Today is ${new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Melbourne", day: "numeric", month: "long", year: "numeric" })} in Melbourne. Suggest 5 blog posts that would each win a real local Google search and bring in work. Each must target a different keyword, be clearly different from every existing post above, and suit the season where it helps. target_keyword must be the exact phrase a real person types into Google (e.g. \"leather jacket cleaning melbourne\", \"how to get mould off curtains\"), never a page name or list: no '&', commas or slashes. Mix: at least one local (suburb) post, one answering a question people type into Google, one about a service. Never involve prices.`,
     ].filter(Boolean).join("\n\n");
     const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: {
       type: "object", additionalProperties: false, required: ["title_idea", "target_keyword", "related_keywords", "angle", "why", "kind", "idea_ref"],
@@ -314,7 +314,8 @@ Deno.serve(async (req) => {
     } };
   const rules = `Write one blog post.
 - Body: 900 to 1,300 words. At least 4 H2 sections (## ), H3s (### ) only inside an H2. Do not include the H1 in the body.
-- The first paragraph is 2-3 sentences and uses the exact target keyword in its first or second sentence. Use the keyword naturally 3-6 times in all, and the related keywords where they fit. One H2 includes the main words of the keyword.
+- If the target keyword reads like a page name rather than a real search (e.g. has '&' or a comma), set target_keyword to the natural phrase people search for and use that.
+- The first paragraph is 2-3 sentences and uses the target keyword in its first or second sentence, worded the way a person would say it: small words may be added ("mould treatment in Melbourne", "blind cleaning for South Yarra apartments"). Never jam the bare phrase into a sentence where it reads awkwardly. Use the keyword naturally 3-6 times in all, and the related keywords where they fit. One H2 includes the main words of the keyword.
 - Mention 2-4 suburbs or areas the business serves where it reads naturally (Melbourne context), never as a keyword list.
 - 2 to 4 internal links in markdown [text](url), using ONLY full URLs from the list of the business's pages below, with descriptive link text (never "click here"). At least one to a service page. No links to any other website.
 - Use bullet lists where they help. No tables, images or HTML.
