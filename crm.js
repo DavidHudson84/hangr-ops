@@ -6,6 +6,7 @@
    Admins, view-only logins and the Account manager role (Jess, Peri). Data in crm_* tables, RLS by org. */
 
 const PTYPE = { missing: 'Missing item', damage: 'Damage', missed_pickup: 'Missed pickup', late: 'Late', quality: 'Quality', billing: 'Billing', other: 'Other' };
+const DREASON = { nobody_home: 'Nobody home', nothing_ready: 'Nothing ready', other: 'Something else', missing: 'Missing item', damage: 'Damage', complaint: 'Customer complaint', access: "Couldn't get in" };
 const NKIND = { note: 'Note', call: 'Call', email: 'Email', visit: 'Visit', meeting: 'Meeting' };
 const crmOwners = (extra = []) => [...new Set(['Jess', 'Peri', 'Baburam', 'David', 'Nicole', ...extra.filter(Boolean)])];
 const isoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' });
@@ -52,9 +53,9 @@ async function crmAccountView(cid) {
       : `<p class="note" style="margin:6px 0 0">Fixed: ${esc(p.resolution || '')} (${esc(p.resolved_name || '')}) <button class="btn sm ghost" data-preopen="${p.id}">Reopen</button></p>`}</div>`;
 
   const tlLabel = e => ({ note: NKIND[e.sub] || 'Note', problem: 'Problem logged', resolved: 'Problem resolved', followup_done: 'Follow-up done',
-    driver_issue: 'Driver report', driver_skip: 'Stop skipped', visits: 'SameDay', sales: 'Invoiced' })[e.kind] || e.kind;
+    driver_issue: 'Stop not done', driver_report: 'Driver report', driver_skip: 'Stop skipped', visits: 'SameDay', sales: 'Invoiced' })[e.kind] || e.kind;
   const tlText = e => e.kind === 'sales' ? `${money(+e.detail)} ex GST${e.sub && e.sub !== 'commercial' ? ' · ' + esc(e.sub.replace('_', ' ')) : ''}`
-    : e.kind === 'driver_issue' || e.kind === 'driver_skip' ? `${esc(e.title || '')}: ${esc((e.sub || '').replace('_', ' '))}${e.detail ? '. ' + esc(e.detail) : ''}`
+    : e.kind === 'driver_issue' || e.kind === 'driver_skip' || e.kind === 'driver_report' ? `${esc(e.title || '')}: ${esc(DREASON[e.sub] || (e.sub || '').replace('_', ' '))}${e.detail ? '. ' + esc(e.detail) : ''}`
     : `${e.title ? '<b>' + esc(e.title) + '</b>' + (e.detail ? ': ' : '') : ''}${esc(e.detail || '')}`;
 
   app.innerHTML = `<div class="row ph"><h1 class="pt"><small><a href="#/accounts">Accounts</a></small>${esc(name)}</h1><span class="sp"></span>
@@ -174,9 +175,9 @@ async function crmDriversView() {
   <div class="card"><table><tr><th>Date</th><th style="text-align:left">SameDay customer</th><th style="text-align:left">Account</th><th style="text-align:left">What the driver said</th><th></th></tr>
     ${data.map(d => `<tr data-rs="${d.run_stop_id}"><td>${fmtD(d.date)}</td><td style="text-align:left">${esc(d.customer || '')}</td>
       <td style="text-align:left">${d.contact_id ? `<a href="#/accounts/a/${encodeURIComponent(d.contact_id)}">${esc(d.account || '')}</a>` : '<span class="mu">not linked</span>'}</td>
-      <td style="text-align:left;white-space:normal">${esc((d.reason || '').replace('_', ' '))}${d.note ? ': ' + esc(d.note) : ''}</td>
+      <td style="text-align:left;white-space:normal">${d.src === 'issue' ? '<span class="chip warn">stop not done</span> ' : '<span class="chip brass">report</span> '}${esc(DREASON[d.reason] || d.reason || '')}${d.note ? ': ' + esc(d.note) : ''}${d.driver ? ` <span class="mu">· ${esc(d.driver)}</span>` : ''}</td>
       <td style="white-space:nowrap">${d.contact_id ? '<button class="btn sm" data-mk>Make a problem</button> ' : ''}<button class="btn sm ghost" data-seen>Seen</button></td></tr>`).join('') || '<tr><td colspan="5" class="note">Nothing to review.</td></tr>'}</table>
-  <p class="note">Problems drivers log at a stop in SameDay over the last 60 days. Make a problem puts it on the account with the account's owner and a fix-by date; Seen clears it. A customer that isn't linked to its Xero account can be linked on <a href="#/accounts/links">Link SameDay customers</a>.</p></div>`;
+  <p class="note">What drivers flagged in SameDay over the last 60 days: a stop marked Issue (not done), or a problem reported at a stop with Report a problem. Make a problem puts it on the account with the account's owner and a fix-by date; Seen clears it. A customer that isn't linked to its Xero account can be linked on <a href="#/accounts/links">Link SameDay customers</a>.</p></div>`;
   const act = async (tr, outcome) => {
     const { error } = await sb.rpc('crm_driver_review', { p_run_stop: tr.dataset.rs, p_outcome: outcome, p_problem: outcome === 'problem' ? { due_date: addDaysIso(3) } : null });
     if (error) return crmFail(error); tr.remove();
