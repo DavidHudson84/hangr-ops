@@ -166,3 +166,14 @@ revoke all on function app.person_off(uuid, text, text), app.person_on(uuid, tex
 revoke all on function public.people_switch(uuid, boolean, text), public.people_starters(uuid), public.people_add_starter(uuid, bigint, text), public.people_monday(uuid, text) from public, anon;
 grant execute on function public.people_switch(uuid, boolean, text), public.people_starters(uuid), public.people_add_starter(uuid, bigint, text) to authenticated;
 grant execute on function public.people_monday(uuid, text) to anon, authenticated;
+
+-- v_people was built with p.* before the switched_off columns existed; rebuild it so the screen sees them
+drop view if exists public.v_people;
+create view public.v_people with (security_invoker = true) as
+select p.*,
+  coalesce((select jsonb_agg(jsonb_build_object('app', a.app, 'role', a.role, 'status', a.status) order by a.app, a.role)
+            from person_apps a where a.person_id = p.id), '[]') as apps,
+  coalesce((select jsonb_agg(jsonb_build_object('system', l.system, 'label', l.label) order by l.system)
+            from person_logins l where l.person_id = p.id), '[]') as logins
+from people p;
+grant select on public.v_people to authenticated;
