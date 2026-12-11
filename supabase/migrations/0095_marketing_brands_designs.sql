@@ -104,3 +104,13 @@ begin
 end $$;
 revoke all on function public.mkt_brand_load(text, uuid, jsonb) from public;
 grant execute on function public.mkt_brand_load(text, uuid, jsonb) to anon, authenticated, service_role;
+
+-- how many designs are waiting (the design.yml Action skips installing the browser when none)
+create or replace function public.mkt_design_queued(p_key text) returns int
+language plpgsql stable security definer set search_path = public, app as $$
+begin
+  if not app.worker_ok(p_key) then raise exception 'worker key not valid'; end if;
+  return (select count(*) from mkt_designs where status = 'queued' or (status = 'rendering' and updated_at < now() - interval '30 minutes'));
+end $$;
+revoke all on function public.mkt_design_queued(text) from public;
+grant execute on function public.mkt_design_queued(text) to anon, authenticated, service_role;
