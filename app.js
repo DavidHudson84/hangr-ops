@@ -2,7 +2,10 @@
    The publishable key below grants nothing on its own: every table is behind RLS. */
 const SB_URL = 'https://pswvmkrtnantiwjoexyq.supabase.co';
 const SB_KEY = 'sb_publishable_ssdzvsceXUe5nQOIWiTUTA_Gs8QfWdL';
-const sb = supabase.createClient(SB_URL, SB_KEY);
+// One sign-in across the Hangr apps on this device (shared/hangr.js, single login step 3)
+const sb = supabase.createClient(SB_URL, SB_KEY, window.HangrAuth ? { auth: { storage: HangrAuth.storage } } : {});
+// signed out in another Hangr app on this device: follow suit when this tab is looked at again
+document.addEventListener('visibilitychange', () => { if (!document.hidden && window.HangrAuth?.signedOut() && S.user) location.reload(); });
 
 // ops.hangr.au/<business>: 404.html sends it here as ?login=<business>; keep the short address in the bar
 const LOGIN_SLUG = (() => {
@@ -71,6 +74,7 @@ async function boot() {
   const saved = localStorageGet('hangr_org');
   await setOrg((LOGIN_SLUG && S.orgs.find(o => (o.slug || '').toLowerCase() === LOGIN_SLUG)) || S.orgs.find(o => o.id === saved) || S.orgs[0]);
   $('#hdr').hidden = false; $('#who').textContent = S.user.email;
+  sb.auth.getSession().then(({ data }) => window.HangrAuth?.switcher($('#hangrApps'), 'ops', data.session?.access_token));
   window.addEventListener('hashchange', route); route();
 }
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
