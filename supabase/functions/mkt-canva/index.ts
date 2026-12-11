@@ -5,6 +5,7 @@
 //   GET ?state=..&code=..                -> Canva sends the browser back here; tokens saved in Vault, back to the Workroom
 //   {mode:'disconnect'}                  -> platform owner: forget the tokens
 //   {mode:'sync'} (login, or {key: HANGR_WORKER_KEY}) -> pull brand templates with data fields and their fields into mkt_canva_templates
+//   {mode:'add', template_id, title} (owner or worker key) -> add a template Canva's list hasn't caught up with
 //   {mode:'fill', job_id} (login, or worker key) -> fill a template (mkt_canva_jobs row made by the screen), export PNGs to
 //                                           marketing/<org>/canva/<job>/ and, if linked, put the picture on the social post
 // Logins: Workroom staff (app.is_marketer); connect/disconnect platform owner only. Deployed with verify_jwt off because
@@ -154,9 +155,33 @@ async function syncTemplates() {
     }
     cont = page.continuation;
   } while (cont);
-  const q = admin.from("mkt_canva_templates").update({ active: false });
-  await (seen.length ? q.not("id", "in", `(${seen.map((s) => `"${s}"`).join(",")})`) : q.neq("id", ""));
+  // Canva's list lags behind newly published templates, so a template missing from it is checked
+  // directly: refreshed if Canva still has it, hidden only when Canva says it is gone.
+  const { data: known } = await admin.from("mkt_canva_templates").select("id").eq("active", true);
+  for (const { id } of known ?? []) {
+    if (seen.includes(id)) continue;
+    try {
+      const ds = await canva(`/brand-templates/${id}/dataset`);
+      if (Object.keys(ds.dataset ?? {}).length) {
+        await admin.from("mkt_canva_templates").update({ dataset: ds.dataset, synced_at: new Date().toISOString() }).eq("id", id);
+        seen.push(id);
+        continue;
+      }
+    } catch (e) {
+      if (!/Canva (403|404)/.test(String((e as Error).message))) { seen.push(id); continue; }   // unsure: leave it alone
+    }
+    await admin.from("mkt_canva_templates").update({ active: false }).eq("id", id);
+  }
   return { templates: seen.length };
+}
+
+// add one template by id (platform owner or worker key), for templates Canva's list hasn't caught up with
+async function addTemplate(id: string, title?: string) {
+  const ds = await canva(`/brand-templates/${encodeURIComponent(id)}/dataset`);
+  if (!Object.keys(ds.dataset ?? {}).length) throw new Error("That template has no data fields.");
+  await admin.from("mkt_canva_templates").upsert({ id, title: title || id, dataset: ds.dataset, active: true,
+    view_url: `https://www.canva.com/brand/brand-templates/${id}`, synced_at: new Date().toISOString() });
+  return { added: id };
 }
 
 Deno.serve(async (req) => {
@@ -181,12 +206,13 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   let p: any;
   try { p = await req.json(); } catch { return json({ error: "invalid JSON" }, 400); }
-  // Hangr's worker key (hangr-workers Actions / AIOS) may refresh the template library or run a fill, nothing else
+  // Hangr's worker key (hangr-workers Actions / AIOS) may refresh the template library, add one by id, or run a fill, nothing else
   if (p?.key) {
     const { data: ok } = await admin.rpc("mkt_worker_check", { p_key: String(p.key) });
-    if (ok !== true || !["sync", "fill"].includes(p.mode)) return json({ error: "worker key not valid" }, 401);
+    if (ok !== true || !["sync", "fill", "add"].includes(p.mode)) return json({ error: "worker key not valid" }, 401);
     try {
       if (p.mode === "sync") return json(await syncTemplates());
+      if (p.mode === "add") return json(await addTemplate(String(p.template_id ?? ""), p.title));
       await fill(String(p.job_id ?? ""));   // waits; returns the finished job
       const { data: job } = await admin.from("mkt_canva_jobs").select("id,status,error,files,edit_url").eq("id", String(p.job_id ?? "")).maybeSingle();
       return json(job ?? { error: "no such job" });
@@ -225,6 +251,10 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case "sync": return json(await syncTemplates());
+      case "add": {
+        if (!status.owner) return json({ error: "Only the platform owner can do this." }, 403);
+        return json(await addTemplate(String(p.template_id ?? ""), p.title));
+      }
       case "fill": {
         // the caller must be able to see the job under their own login (Workroom staff for that client)
         const { data: job } = await sb.from("mkt_canva_jobs").select("id,status").eq("id", String(p.job_id ?? "")).maybeSingle();
