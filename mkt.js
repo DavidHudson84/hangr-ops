@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['ideas', 'Blog ideas'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['onboard', 'New client'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['infographics', 'Infographics'], ['social', 'Social'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['onboard', 'New client'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['infographics', 'Infographics'], ['social', 'Social'], ['reels', 'Reels'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -31,6 +31,7 @@ async function mkUrls(paths) {
 }
 const mkFiles = (files, urls) => (files || []).length ? `<div class="row" style="margin-top:8px">${files.map(f => {
   const u = urls[f.path]; const img = /\.(jpe?g|png|gif|webp|heic)$/i.test(f.name || f.path);
+  if (u && /\.(mp4|mov|m4v|webm)$/i.test(f.name || f.path)) return `<video src="${u}" controls playsinline preload="metadata" style="height:220px;border-radius:6px;border:1px solid var(--line);background:#000"></video>`;
   return u ? (img ? `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(f.name)}" style="height:84px;border-radius:6px;border:1px solid var(--line)"></a>` : `<a href="${u}" target="_blank" rel="noopener">${esc(f.name)}</a>`) : `<span class="mu">${esc(f.name)}</span>`;
 }).join('')}</div>` : '';
 async function mkUpload(org, folder, fileList) {
@@ -186,7 +187,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, infographics: wkInfographics, social: wkSocial, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, infographics: wkInfographics, social: wkSocial, reels: wkReels, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -597,7 +598,7 @@ async function wkDesignEdit(box, id) {
    each post as an ordinary approval item; the approved month is exported as SocialPilot's bulk-upload CSV
    (caption, image links, date and time) and loaded into SocialPilot by hand, one upload per client and network. */
 const SOC_CH = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['google', 'Google'], ['linkedin', 'LinkedIn']];
-const SOC_TOPICS = ['care tip', 'stain of the week', 'before and after', 'team', 'seasonal', 'offer', 'review', 'news', 'service spotlight'];
+const SOC_TOPICS = ['care tip', 'stain of the week', 'before and after', 'team', 'seasonal', 'offer', 'review', 'news', 'service spotlight', 'video'];
 const SOC_ST = { draft: ['Draft', ''], awaiting: ['With client', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], exported: ['In SocialPilot', 'brass'], posted: ['Posted', 'ok'], cancelled: ['Dropped', ''] };
 const socChip = s => { const [t, c] = SOC_ST[s] || [s, '']; return `<span class="chip ${c}">${esc(t)}</span>`; };
 const melParts = iso => { const d = new Date(iso); return { date: d.toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }), time: d.toLocaleTimeString('en-GB', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit' }) }; };
@@ -613,6 +614,8 @@ function melToIso(date, time) {
 const socNextMonth = () => { const t = melParts(new Date().toISOString()).date; let [y, m] = t.split('-').map(Number); if (+t.slice(8) >= 10) { m++; if (m > 12) { m = 1; y++; } } return `${y}-${String(m).padStart(2, '0')}`; };
 const socRange = mo => { const [y, m] = mo.split('-').map(Number); const nx = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; return [melToIso(`${mo}-01`, '00:00'), melToIso(`${nx}-01`, '00:00')]; };
 const socImg = f => /^image\/(png|jpe?g|webp|gif)$/.test(f.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(f.name || f.path || '');
+const socVid = f => f.type === 'video/mp4' || /\.mp4$/i.test(f.name || f.path || '');   // a reel from Workroom > Reels (reels.js)
+const socMedia = f => socImg(f) || socVid(f);
 
 async function wkSocial(el, orgArg) {
   const org = orgArg || S.socOrg || S.mkClients[0]?.org_id;
@@ -681,7 +684,7 @@ async function wkSocial(el, orgArg) {
   };
   $('#soSend').onclick = async () => {
     const ids = P.filter(p => ['draft', 'changes'].includes(p.status)).map(p => p.id);
-    const noImg = P.filter(p => ids.includes(p.id) && (p.channels || []).includes('instagram') && !(p.media || []).some(socImg)).length;
+    const noImg = P.filter(p => ids.includes(p.id) && (p.channels || []).includes('instagram') && !(p.media || []).some(socMedia)).length;
     const c = S.mkClients.find(x => x.org_id === org);
     if (!confirm(`${c?.standing ? 'This client has standing approval, so these go straight to Approved.' : 'Send these to the client to approve?'}\n${ids.length} post(s)${noImg ? `\n${noImg} Instagram post(s) still have no picture.` : ''}`)) return;
     const { data: n, error: e } = await sb.rpc('mkt_social_send', { p_org: org, p_ids: ids });
@@ -705,7 +708,7 @@ function socEdit(box, p, brands, designs, urls, reload) {
       ${p.image_idea ? `<p class="note">Picture idea: ${esc(p.image_idea)}</p>` : ''}
       <div class="row" style="margin-top:6px">${p.id ? `<input id="seInstr" placeholder="Tell Claude what to change (shorter, mention Werribee…)" style="flex:1;min-width:220px"><button class="btn ghost" id="seRe">Rewrite with Claude</button>` : ''}</div>
     </div><div style="flex:0 0 260px"><b>Picture</b>
-      <div id="seMedia">${(p.media || []).map(f => urls[f.path] ? `<img src="${urls[f.path]}" style="width:100%;border-radius:6px;border:1px solid var(--line);margin-top:6px">` : `<div class="note">${esc(f.name || f.path.split('/').pop())}</div>`).join('') || '<p class="note">None yet. Instagram needs one.</p>'}</div>
+      <div id="seMedia">${(p.media || []).map(f => socVid(f) ? `<p class="note">Reel: ${esc(f.name || 'video')} (open it in Workroom › Reels)</p>` : urls[f.path] ? `<img src="${urls[f.path]}" style="width:100%;border-radius:6px;border:1px solid var(--line);margin-top:6px">` : `<div class="note">${esc(f.name || f.path.split('/').pop())}</div>`).join('') || '<p class="note">None yet. Instagram needs one.</p>'}</div>
       <label class="note" style="display:block;margin-top:6px">Upload a photo <input type="file" id="seFile" accept="image/*"></label>
       ${withFiles.length ? `<label class="note" style="display:block;margin-top:6px">Or use a design <select id="seDes"><option value="">–</option>${withFiles.map(d => `<option value="${d.id}" ${d.id === p.design_id ? 'selected' : ''}>${esc(d.title || d.template)}</option>`).join('')}</select></label>` : ''}
       ${p.id ? `<button class="btn ghost sm" id="seMake" style="margin-top:6px">Make a design for this post</button>` : ''}
@@ -774,7 +777,7 @@ function socExport(box, P, org, month, bn, reload) {
     const ch = $('#sxCh').value, again = $('#sxAgain').checked, now = Date.now(), use = [], skip = [];
     for (const p of P.filter(x => (x.channels || []).includes(ch))) {
       const why = !['approved', ...(again ? ['exported'] : [])].includes(p.status) ? (p.status === 'exported' ? null : `not approved (${SOC_ST[p.status]?.[0] || p.status})`)
-        : new Date(p.post_at).getTime() < now + 15 * 60e3 ? 'date has passed' : ch === 'instagram' && !(p.media || []).some(socImg) ? 'no picture (Instagram needs one)'
+        : new Date(p.post_at).getTime() < now + 15 * 60e3 ? 'date has passed' : ch === 'instagram' && !(p.media || []).some(socMedia) ? 'no picture (Instagram needs one)'
         : ch === 'google' && p.caption.length > 1500 ? 'over 1,500 characters' : '';
       if (why === null) continue; (why ? skip : use).push(why ? [p, why] : p);
     }
@@ -789,10 +792,10 @@ function socExport(box, P, org, month, bn, reload) {
   $('#sxGo').onclick = async () => {
     const { ch, use, skip } = pick(), out = $('#sxOut');
     if (!use.length) { out.innerHTML = `<p class="note">Nothing ready for ${ch}.</p>${skip.length ? `<ul>${skip.map(([p, w]) => `<li>${mkWhen(p.post_at)}: ${esc(w)}</li>`).join('')}</ul>` : ''}`; return; }
-    const paths = use.flatMap(p => (p.media || []).filter(socImg).map(m => m.path));
+    const paths = use.flatMap(p => (p.media || []).filter(socMedia).map(m => m.path));
     const { data: signed } = paths.length ? await sb.storage.from('marketing').createSignedUrls(paths, 30 * 86400) : { data: [] };
     const link = Object.fromEntries((signed || []).map(s => [s.path, s.signedUrl]));
-    const rows = use.map(p => [q(p.caption), q((p.media || []).filter(socImg).map(m => link[m.path]).filter(Boolean).slice(0, 20).join(';')), q(fmt(p.post_at))].join(','));
+    const rows = use.map(p => [q(p.caption), q((p.media || []).some(socVid) ? link[(p.media.find(socVid)).path] || '' : (p.media || []).filter(socImg).map(m => link[m.path]).filter(Boolean).slice(0, 20).join(';')), q(fmt(p.post_at))].join(','));
     if ($('#sxHead').checked) rows.unshift('Caption,Image URL,Date Time');
     save(new Blob(['﻿' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), `socialpilot-${name()}-${month}-${ch}.csv`);
     out.innerHTML = `<p>${use.length} post(s) in the file.${skip.length ? ` Left out:` : ''}</p>${skip.length ? `<ul>${skip.map(([p, w]) => `<li>${mkWhen(p.post_at)} ${esc(bn(p.brand_id))}: ${esc(w)}</li>`).join('')}</ul>` : ''}
@@ -800,7 +803,7 @@ function socExport(box, P, org, month, bn, reload) {
     $('#sxDone').onclick = async () => { const { error: e } = await sb.rpc('mkt_social_mark_exported', { p_org: org, p_ids: use.map(p => p.id) }); if (e) return alert(e.message); reload(); };
   };
   $('#sxImg').onclick = async () => {
-    const { use } = pick(), files = use.flatMap(p => (p.media || []).filter(socImg).map((m, i) => [p, m, i]));
+    const { use } = pick(), files = use.flatMap(p => (p.media || []).filter(socMedia).map((m, i) => [p, m, i]));
     if (!files.length) return alert('No pictures to download.');
     const u = await mkUrls(files.map(([, m]) => m.path));
     for (const [p, m, i] of files) {
