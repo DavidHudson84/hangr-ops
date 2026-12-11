@@ -554,6 +554,15 @@
       roster_plan: ({ p_week }) => {
         const wStart = dn(p_week), wEnd = wStart + 6;
         const tg = Object.fromEntries(T.roster_targets.map(r => [r.key, +r.value]));
+        const locById = Object.fromEntries(T.labour_locations.map(l => [l.eh_location_id, l]));
+        const pros = {};
+        for (const r of T.labour_roster) {
+          const d = dn(r.work_date); if (d < wStart || d > wEnd) continue;
+          const l = locById[r.eh_location_id]; if (!l || l.store_id) continue;
+          const st = ['dc_production', 'pressing'].includes(l.section) ? 'dry_cleaning' : l.section;
+          const o = pros[st] ||= { h: 0, unpub: 0 }; o.h += +r.hours; if (!r.published) o.unpub++;
+        }
+        const prosH = st => pros[st] ? r2(pros[st].h) : null;
         const streams = Object.entries(STREAM_SECS).map(([stream, secs]) => {
           const pcs = weeklyBy(r => SVC[r.service]?.section === stream, r => r.pieces), sal = weeklyBy(r => SVC[r.service]?.section === stream, r => r.sales_gross / GST);
           const useL4 = stream === 'dry_cleaning'; const fp = useL4 ? last4(pcs) : forecast(pcs, wEnd), fs = useL4 ? last4(sal) : forecast(sal, wEnd);
@@ -561,9 +570,9 @@
           const l4 = [0, 7, 14, 21].map(k => lab.get(isoOf(ASOF - k)) || { h: 0, c: 0 }), last = lab.get(isoOf(ASOF)) || { h: 0, c: 0 };
           const h4 = sumBy(l4, x => x.h) / 4, c4 = sumBy(l4, x => x.c) / 4;
           const pn = tg['pph_normal_' + stream], pt = tg['pph_target_' + stream];
-          return { stream, fc_method: useL4 ? 'last_4_weeks' : 'ly_x_trend', basis: useL4 ? `average of the last 4 weeks, ${Math.round(fp.value).toLocaleString('en-AU')} pieces` : `same week last year ${Math.round(fp.base).toLocaleString('en-AU')} pieces, ${fp.trend >= 1 ? '+' : ''}${((fp.trend - 1) * 100).toFixed(0)}% trend`, pieces: Math.round(fp.value), sales: r2(fs.value), pph_normal: pn, pph_target: pt, need_normal: r2(fp.value / pn), need_target: r2(fp.value / pt), h4: r2(h4), hl: r2(last.h), cph: h4 ? r2(c4 / h4) : null };
+          return { stream, fc_method: useL4 ? 'last_4_weeks' : 'ly_x_trend', basis: useL4 ? `average of the last 4 weeks, ${Math.round(fp.value).toLocaleString('en-AU')} pieces` : `same week last year ${Math.round(fp.base).toLocaleString('en-AU')} pieces, ${fp.trend >= 1 ? '+' : ''}${((fp.trend - 1) * 100).toFixed(0)}% trend`, pieces: Math.round(fp.value), sales: r2(fs.value), pph_normal: pn, pph_target: pt, need_normal: r2(fp.value / pn), need_target: r2(fp.value / pt), h4: r2(h4), hl: r2(last.h), cph: h4 ? r2(c4 / h4) : null, rostered: prosH(stream), rostered_unpublished: pros[stream] ? pros[stream].unpub : null };
         });
-        const overhead = ['plant_shared', 'delivery', 'admin'].map(st => { const lab = labourWeeks(r => r.section === st && !r.store_id); const l4 = [0, 7, 14, 21].map(k => lab.get(isoOf(ASOF - k)) || { h: 0, c: 0 }); const h4 = sumBy(l4, x => x.h) / 4; return { st, h4: r2(h4), hl: r2((lab.get(isoOf(ASOF)) || { h: 0 }).h), cph: h4 ? r2(sumBy(l4, x => x.c) / 4 / h4) : 0 }; });
+        const overhead = ['plant_shared', 'delivery', 'admin'].map(st => { const lab = labourWeeks(r => r.section === st && !r.store_id); const l4 = [0, 7, 14, 21].map(k => lab.get(isoOf(ASOF - k)) || { h: 0, c: 0 }); const h4 = sumBy(l4, x => x.h) / 4; return { st, h4: r2(h4), hl: r2((lab.get(isoOf(ASOF)) || { h: 0 }).h), cph: h4 ? r2(sumBy(l4, x => x.c) / 4 / h4) : 0, rostered: prosH(st) }; });
         const locs = T.labour_locations;
         const stores = STORES.map(s => {
           const sl4 = s.key === 'strath', sw = weeklyBy(r => r.store_id === s.id && r.channel === 'retail', r => r.sales_gross / GST), sal = sl4 ? last4(sw) : forecast(sw, wEnd);
@@ -581,8 +590,11 @@
         for (const k in intake) intake[k] = r2(intake[k] / tot * 100);
         const PLANT = ['shirts', 'dc_production', 'pressing', 'wash_fold', 'plant_shared', 'admin', 'delivery'];
         for (const r of T.v_labour_shift) if (!r.store_id && PLANT.includes(r.section) && dn(r.work_date) >= oFrom) { const k = ((dow(dn(r.work_date)) + 6) % 7) + 1; wh[k] = (wh[k] || 0) + +r.hours; }
-        return { week_start: isoOf(wStart), sales_loaded_to: isoOf(ASOF), targets: tg, streams, overhead, stores, weekday_intake: intake, weekday_hours: wh };
+        const pt = Object.keys(pros).length ? r2(sumBy(Object.values(pros), x => x.h)) : null;
+        return { week_start: isoOf(wStart), sales_loaded_to: isoOf(ASOF), targets: tg, streams, overhead, stores, weekday_intake: intake, weekday_hours: wh, plant_rostered: pt };
       },
+
+      eh_link_status: () => ({ linked: true, write_enabled: !!T.eh_link?.[0]?.write_enabled, key_set: true }),
 
       upload_check: ({ p_kind }) => ({ expected: [], existing: [], locked: false, history: [], period_sales: p_kind === 'orders' ? STORES.map(s => ({ store: s.name, sales: 0 })) : [] }),
       upload_begin: ({ p_kind, p_file, p_grain, p_from, p_to }) => { const id = 'u' + Date.now().toString(36); T.uploads.unshift({ id, org_id: M.ORG_ID, kind: p_kind, file_name: p_file, grain: p_grain, date_from: p_from, date_to: p_to, store_ids: [], rows_in: 0, status: 'loading', notes: 'demo: nothing is saved', uploaded_by: 'karen@example.com.au', uploaded_via: 'web', created_at: new Date().toISOString(), finished_at: null }); return id; },
@@ -612,6 +624,16 @@
           ],
           invites: [{ id: 'i1', email: 'mia@example.com.au', full_name: 'Mia Kowalski', role: 'store_manager', store_id: sid('main') }],
         };
+      },
+      // roster builder: marks waiting shifts as sent (unpublished) without calling anything
+      'eh-roster': body => {
+        if (!T.eh_link?.[0]?.write_enabled) return { error: 'Sending to Employment Hero is switched off. Turn it on in the roster builder first.' };
+        let sent = 0, updated = 0, sid = 77000 + T.roster_drafts.length;
+        for (const d of T.roster_drafts) if (d.week_start === body.week_start && d.scope === body.scope && ['draft', 'edited', 'error'].includes(d.status)) {
+          if (d.eh_shift_id) updated++; else { d.eh_shift_id = sid++; sent++; }
+          d.status = 'sent'; d.error = null; d.sent_at = new Date().toISOString();
+        }
+        return { sent, updated, failed: 0, results: [], note: 'Demo: nothing is sent to Employment Hero.' };
       },
       'store-reports': body => {
         if (body.mode === 'test') return { to: ['karen@example.com.au'] };

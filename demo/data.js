@@ -1019,6 +1019,78 @@
     T.roster_targets = [['pph_normal_shirts', 33], ['pph_target_shirts', 37], ['pph_normal_dry_cleaning', 7.6], ['pph_target_dry_cleaning', 8.6], ['pph_normal_wash_fold', 58], ['pph_target_wash_fold', 66], ['store_wage_pct', 25], ['plant_wage_pct', 32]]
       .map(([key, value]) => ({ org_id: ORG_ID, key, value, note: null, updated_at: '2026-11-12T10:00:00+11:00' }));
 
+    // plant roster (Employment Hero): this week published, next week still unpublished drafts
+    (() => {
+    for (const s of STAFF.filter(x => !x.store && !x.nc)) {
+      for (let d = ASOF + 1; d <= ASOF + 14; d++) {
+        if (isClosed(d)) continue;
+        const h = Math.round(s.pat[(dow(d) + 6) % 7] * (s.change || 1) * 4) / 4; if (!h || (s.casual && d % 3 === 0)) continue;
+        const paid = h, span = h + (h >= 5 ? .5 : 0);
+        const st0 = s.start[0] * 60 + s.start[1], en = st0 + Math.round(span * 60);
+        roster.push({ org_id: ORG_ID, eh_shift_id: rid++, eh_employee_id: s.id, work_date: isoOf(d), start_at: stamp(d, s.start[0], s.start[1]), end_at: stamp(d, Math.floor(en / 60), en % 60), hours: paid, eh_location_id: s.loc, published: d <= ASOF + 7 });
+      }
+    }
+    })();
+    // salaried plant staff are on the plant roster too (weekdays)
+    for (const s of STAFF.filter(x => !x.store && x.nc)) for (let d = ASOF + 1; d <= ASOF + 14; d++) {
+      if (isClosed(d) || dow(d) === 6) continue;
+      roster.push({ org_id: ORG_ID, eh_shift_id: rid++, eh_employee_id: s.id, work_date: isoOf(d), start_at: stamp(d, 7, 0), end_at: stamp(d, 15, 6), hours: 7.6, eh_location_id: s.loc, published: d <= ASOF + 7 });
+    }
+    // cost per hour from the latest pay run (wages + super); salaried staff at salary / 38
+    T.labour_rates = STAFF.map(s => ({ org_id: ORG_ID, eh_employee_id: s.id, cost_per_hour: s.nc ? r2(s.salary_pw / 38) : s.cph, period_end: isoOf(ASOF - 7) }));
+    // raw timesheets, as the roster builder reads them ("fill from hours worked")
+    T.labour_shifts = shifts.filter(r => !r.flag).map(r => ({ org_id: ORG_ID, eh_timesheet_id: r.eh_timesheet_id, eh_employee_id: r.eh_employee_id, work_date: r.work_date, start_at: r.start_at, end_at: r.end_at, hours: r.hours, break_hours: r.hours >= 5 ? .5 : 0, eh_location_id: r.clocked_location_id }));
+    // Employment Hero link: key stored, sending off until the owner turns it on
+    T.eh_link = [{ org_id: ORG_ID, write_enabled: false, updated_at: '2026-11-20T10:00:00+11:00' }];
+    // roster builder: Strathdale's week of 30 Nov saved in Hangr, not sent yet
+    T.roster_drafts = [];
+    (() => {
+    const wk = ASOF + 8, strath = STORE_BY_KEY.strath;
+    const plan = { 4120: [[0, '08:30', '14:30'], [1, '08:30', '14:30'], [2, '08:30', '14:30'], [3, '08:30', '14:30'], [4, '08:30', '14:30']], 4121: [[4, '14:00', '17:30'], [5, '09:00', '14:00']] };
+    for (const [emp, days] of Object.entries(plan)) for (const [k, s, e] of days) {
+      const d = isoOf(wk + k);
+      T.roster_drafts.push({ id: uid.uuid(), org_id: ORG_ID, week_start: isoOf(wk), scope: strath.code, eh_employee_id: +emp, eh_location_id: 131, work_date: d, start_at: `${d}T${s}:00`, end_at: `${d}T${e}:00`, break_min: (+e.slice(0, 2) - +s.slice(0, 2)) > 5 ? 30 : 0, status: 'draft', eh_shift_id: null, error: null, created_at: '2026-11-23T15:10:00+11:00' });
+    }
+    })();
+
+    /* ---------- training guides (made up, no screenshots) ---------- */
+    const G = (slug, title, summary, area, audience, minutes, sort, sections, intro) => ({ id: uid.uuid(), org_id: ORG_ID, slug, title, summary, area, audience, minutes, author: 'Tash Nguyen', status: 'live', sort, updated_at: '2026-11-18T10:00:00+11:00', body: { intro: intro || summary, sections } });
+    T.training_guides = [
+      G('taking-an-order', 'Taking an order at the counter', 'From hello to ticket: checking each garment, pricing it in the POS, and telling the customer when it will be ready.', 'Counter', ['Counter'], 6, 10, [
+        { id: 'greet', title: 'Greet and find the customer', who: 'Counter', blocks: [
+          { t: 'p', x: 'Say hello before you touch the keyboard. Ask for their mobile number and look them up in the POS. If they are new, add them with first name, surname and mobile; the mobile is how we text them when it is ready.' },
+          { t: 'note', kind: 'tip', x: 'Ask new customers how they heard about us and pick it in the **Source** box. It tells Karen which marketing is working.' }] },
+        { id: 'check', title: 'Check every garment', who: 'Counter', blocks: [
+          { t: 'steps', items: ['Empty every pocket, in front of the customer.', 'Look for stains, missing buttons, tears and loose hems. Point them out and note them on the ticket.', 'Check the care label. If it says do not dry clean, ask Tash before you take it.', 'Ask whether there is anything special: a stain they know about, a crease they want, a date they need it by.'] },
+          { t: 'note', kind: 'warn', x: 'Beading, sequins and leather trims go to the plant with a **Handle with care** tag. Write what the trim is on the tag.' }] },
+        { id: 'price', title: 'Price it and give the ready date', who: 'Counter', blocks: [
+          { t: 'table', head: ['Item', 'Ready'], rows: [['Shirts on hangers', 'Next day after 3pm'], ['Suits, dresses, coats', 'Two working days'], ['Doonas and blankets', 'Three working days'], ['Repairs and alterations', 'Rosa quotes a date']] },
+          { t: 'p', x: 'Read the total back to them, ask if they want to pay now or on pick-up, and hand over the ticket. Tell them we will text when it is ready.' }] },
+        { id: 'end', title: 'Before they leave', who: 'Counter', blocks: [
+          { t: 'list', items: ['Tag every garment with the ticket number.', 'Bag the order and put it in the plant tub for today.', 'If they used a discount, check it is the right one for the offer.'] }] },
+      ]),
+      G('end-of-day', 'Closing the counter', 'Counting the till, sending the day\'s work to the plant and locking up.', 'Counter', ['Counter'], 4, 20, [
+        { id: 'till', title: 'Count the till', blocks: [
+          { t: 'steps', items: ['Print the end-of-day report from the POS.', 'Count cash and EFTPOS and write both on the report.', 'If you are out by more than $5, tell Tash the same day.'] }] },
+        { id: 'plant', title: 'Work for the plant', blocks: [
+          { t: 'p', x: 'Every tub goes on the van with the day\'s tickets on top. Check the van sheet matches the number of tubs.' }] },
+        { id: 'lock', title: 'Lock up', blocks: [
+          { t: 'list', items: ['Lights off, heater off, back door locked.', 'Alarm on and the shop phone diverted to the plant.'] }] },
+      ]),
+      G('van-run', 'The daily van run', 'Collecting from the shops and commercial customers, and getting signatures on delivery.', 'Drivers', ['Drivers'], 5, 30, [
+        { id: 'start', title: 'Before you leave the plant', who: 'Drivers', blocks: [
+          { t: 'steps', items: ['Pick up the run sheet and check the stops against the van.', 'Load returns in stop order, last stop first.', 'Check fuel and tyres every Monday.'] }] },
+        { id: 'stops', title: 'At each stop', who: 'Drivers', blocks: [
+          { t: 'p', x: 'Count the bags in and out with the customer. Get a name and signature on the sheet for every commercial delivery.' },
+          { t: 'note', kind: 'stop', x: 'Never leave linen outside a locked door unless the customer has said so in writing.' }] },
+      ]),
+    ];
+    T.training_reads = [
+      { guide_id: T.training_guides[0].id, user_id: 'u2', email: 'priya@example.com.au', read_at: '2026-11-19T09:20:00+11:00' },
+      { guide_id: T.training_guides[0].id, user_id: 'u3', email: 'ellie@example.com.au', read_at: '2026-11-20T08:45:00+11:00' },
+      { guide_id: T.training_guides[1].id, user_id: 'u2', email: 'priya@example.com.au', read_at: '2026-11-19T09:31:00+11:00' },
+    ];
+
     /* ---------- org chart and role cards ---------- */
     const P = (code, title, area, section, store, reports, fte, award, purpose, resp, std, kpis, status, sort) => ({ id: uid.uuid(), org_id: ORG_ID, code, title, area, section, store_id: store ? STORE_BY_KEY[store].id : null, _rep: reports, fte, award, purpose, responsibilities: resp, standards: std, kpis, source: 'Position descriptions, Oct 2026; FTE from Employment Hero paid hours', status, sort, updated_at: '2026-11-12T10:00:00+11:00', updated_by: USER_ID, plan_fte: null, plan_rate: null, plan_note: null });
     const AWARD = 'Dry Cleaning and Laundry Industry Award';

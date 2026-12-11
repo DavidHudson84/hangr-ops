@@ -69,8 +69,8 @@
      "block": "center"
     }
    ],
-   "say": "The roster plan forecasts next week's work and turns it into the hours each section needs, so you can see a blown roster before it's paid.",
-   "secs": 7.49
+   "say": "The roster plan forecasts next week's work and turns it into the hours each section needs, against what's already rostered in Employment Hero. Build the roster right here and send it back as drafts, so you see a blown roster before it's paid.",
+   "secs": 12.89
   },
   {
    "hash": "#/marketing/offers",

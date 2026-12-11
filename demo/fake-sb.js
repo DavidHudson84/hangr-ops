@@ -184,6 +184,8 @@
       if (name === 'position_holders') Object.assign(d, { share: 1, eh_employee_id: null, ext_name: null, ext_cost_pw: null, ext_hours_pw: null, note: null });
       if (name === 'referrals') Object.assign(d, { status: 'logged', notes: null, referee_customer_id: null, credited_at: null });
       if (name === 'reviews_log') Object.assign(d, { customer_id: null });
+      if (name === 'training_reads') { delete d.id; delete d.created_at; Object.assign(d, { user_id: META.USER_ID, email: 'karen@example.com.au', read_at: nowIso() }); }
+      if (name === 'roster_drafts') Object.assign(d, { status: 'draft', eh_shift_id: null, error: null });
       return d;
     }
 
@@ -211,6 +213,8 @@
     return {
       from: name => new Query(name),
       rpc: rpcCall,
+      // private buckets (training screenshots): the demo guides have no pictures, so nothing to sign
+      storage: { from: () => ({ createSignedUrls: paths => ok((paths || []).map(p => ({ path: p, signedUrl: null }))), createSignedUrl: () => ok({ signedUrl: null }) }) },
       functions: { invoke: (name, opts = {}) => Promise.resolve().then(() => RPC.fn(name, opts.body || {})) },
       auth: {
         getSession: () => pageReady().then(() => ({ data: { session: SESSION }, error: null })),

@@ -217,7 +217,16 @@
      "block": "start"
     }
    ],
-   "say": "The roster plan forecasts next week from the same week last year and the recent trend, then turns it into hours at your own pieces-per-hour standards."
+   "say": "The roster plan forecasts next week from the same week last year and the recent trend, then turns it into hours at your own pieces-per-hour standards. Next week the plant needs about two hundred and eighty hours, and Employment Hero has two hundred and fifty-eight rostered."
+  },
+  {
+   "do": [
+    {
+     "hl": "h2:text=Plant, week of",
+     "block": "center"
+    }
+   ],
+   "say": "Each stream shows its roster against the hours its work needs. Shirts is eleven hours light, wash and fold six, and dry cleaning is close. Unpublished shifts are counted too, so you can fix the roster before anyone sees it."
   },
   {
    "do": [
@@ -236,6 +245,26 @@
     }
    ],
    "say": "And it keeps itself honest. Every forecast is checked against what actually came in. Across a year, all-stores retail lands within ten percent two weeks in three, and where another method does better, you can switch to it."
+  },
+  {
+   "hash": "#/labour/build/2026-11-30/strathdale",
+   "wait": "h2:text=Strathdale, week of",
+   "do": [
+    {
+     "hl": ".tiles",
+     "exact": true,
+     "block": "start"
+    },
+    {
+     "pause": 2600
+    },
+    {
+     "hl": "#rbT",
+     "exact": true,
+     "block": "center"
+    }
+   ],
+   "say": "The roster builder lays out a week for any store or the plant. Type a shift as eight-thirty to five, and the hours, cost and wage percentage update as you go. Strathdale's draft for next week is thirty-six hours, about twenty-six percent of its forecast sales. When it looks right, it goes to Employment Hero as unpublished shifts, and publishing stays with you."
   },
   {
    "hash": "#/labour/org",
@@ -363,6 +392,18 @@
     }
    ],
    "say": "Data health is the admin's daily checklist: replies to answer, reviews to log, customer mobiles to fix, and whether every weekly report is in. Here the discounts report is a week behind, so it says due."
+  },
+  {
+   "hash": "#/training",
+   "wait": "text=How we do things",
+   "do": [
+    {
+     "hl": ".tr-lib",
+     "exact": true,
+     "block": "start"
+    }
+   ],
+   "say": "Training holds your own how-to guides: taking an order, closing the counter, the van run. Every login can read them, staff tick each one off, and you can see who has read what."
   },
   {
    "hash": "#/upload",
