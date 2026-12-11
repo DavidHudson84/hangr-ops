@@ -103,11 +103,11 @@ async function igEdit(el, id) {
     <div class="row" style="align-items:flex-start;gap:24px"><div style="flex:1;min-width:340px;max-width:640px">
       <p class="note">Topic: ${esc(g.topic)} ${igChip(g.status)} ${g.cost_usd ? `· Claude cost US$${Number(g.cost_usd).toFixed(3)}` : ''}</p>
       <label>Layout<select id="igL">${Object.entries(H.INFO_LAYOUTS).map(([k, v]) => `<option value="${k}" ${k === layout ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-      <label>Title<input id="ig_title" value="${esc(c.title || '')}"></label>
-      <label>Under the title<input id="ig_subtitle" value="${esc(c.subtitle || '')}"></label>
+      <label>Title<input id="ig_title" style="width:100%" value="${esc(c.title || '')}"></label>
+      <label>Under the title<input id="ig_subtitle" style="width:100%" value="${esc(c.subtitle || '')}"></label>
       <label>Intro<textarea id="ig_intro" style="min-height:50px">${esc(c.intro || '')}</textarea></label>
       <div id="igItems"></div>
-      <label>Note at the bottom<input id="ig_footer" value="${esc(c.footer || '')}"></label>
+      <label>Note at the bottom<input id="ig_footer" style="width:100%" value="${esc(c.footer || '')}"></label>
       <label>Call to action<input id="ig_cta" value="${esc(c.cta || '')}"></label>
       <div id="igPhotos"></div>
       <label>Social caption<textarea id="igCap" style="min-height:90px">${esc(g.caption || '')}</textarea></label>
