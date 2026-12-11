@@ -1,0 +1,346 @@
+/* Hangr Marketing (11 Dec 2026, migrations 0089-0090; AIOS plans/2026-12-11-hangr-marketing.md).
+   Hangr runs each client's marketing. The client sees four pages (#/hm/...): things to approve, the report,
+   send us photos and news, website enquiries. Hangr's own staff work across every client in the Workroom
+   (#/work/...): clients, approvals, photos and news, SEO, sites. Who sees what comes from mkt_me() and the
+   database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
+
+const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['sites', 'Sites']];
+const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
+const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
+const isMarketer = () => !!S.mkt?.marketer;
+const isMktClient = () => (S.mkt?.client_orgs || []).includes(S.org?.id);
+const canMktAct = () => (S.mkt?.actor_orgs || []).includes(S.org?.id);
+const mkWhen = t => t ? new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Melbourne', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–';
+const mkDay = t => t ? new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Melbourne', day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+const mkChip = s => { const [t, c] = MK_STATUS[s] || [s, '']; return `<span class="chip ${c}">${esc(t)}</span>`; };
+const mkKind = k => (MK_KINDS.find(x => x[0] === k) || [k, k])[1];
+const mkErr = (el, e) => { el.innerHTML = `<div class="card err">${esc(e.message || e)}</div>`; };
+
+async function mktLoad() {
+  const { data } = await sb.rpc('mkt_me');
+  S.mkt = data || {};
+}
+
+// signed links for files in the private marketing bucket
+async function mkUrls(paths) {
+  const p = [...new Set(paths.filter(Boolean))];
+  if (!p.length) return {};
+  const { data } = await sb.storage.from('marketing').createSignedUrls(p, 3600);
+  return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
+}
+const mkFiles = (files, urls) => (files || []).length ? `<div class="row" style="margin-top:8px">${files.map(f => {
+  const u = urls[f.path]; const img = /\.(jpe?g|png|gif|webp|heic)$/i.test(f.name || f.path);
+  return u ? (img ? `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(f.name)}" style="height:84px;border-radius:6px;border:1px solid var(--line)"></a>` : `<a href="${u}" target="_blank" rel="noopener">${esc(f.name)}</a>`) : `<span class="mu">${esc(f.name)}</span>`;
+}).join('')}</div>` : '';
+async function mkUpload(org, folder, fileList) {
+  const out = [];
+  for (const f of fileList) {
+    if (f.size > 25 * 1024 * 1024) throw new Error(`${f.name} is over 25 MB`);
+    const safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
+    const path = `${org}/${folder}/${crypto.randomUUID()}/${safe}`;
+    const { error } = await sb.storage.from('marketing').upload(path, f, { contentType: f.type || undefined });
+    if (error) throw error;
+    out.push({ path, name: f.name, type: f.type, size: f.size });
+  }
+  return out;
+}
+
+/* ================= the client's pages ================= */
+async function hmView(sub = 'approvals') {
+  if (!HM_TABS.some(t => t[0] === sub)) sub = 'approvals';
+  app.innerHTML = `${pageHead('Hangr Marketing', HM_TABS.find(t => t[0] === sub)[1])}<div id="hm"></div>`;
+  const el = $('#hm');
+  return ({ approvals: hmApprovals, report: hmReport, send: hmSend, enquiries: hmEnquiries })[sub](el);
+}
+
+async function hmApprovals(el) {
+  const [it, st] = await Promise.all([
+    sb.from('mkt_items').select('*').eq('org_id', S.org.id).order('due_at', { ascending: true, nullsFirst: false }).limit(300),
+    sb.from('mkt_settings').select('*').eq('org_id', S.org.id).maybeSingle()]);
+  if (it.error) return mkErr(el, it.error);
+  const items = it.data || [], standing = !!st.data?.standing_approval, act = canMktAct();
+  const open = items.filter(i => ['awaiting', 'changes'].includes(i.status));
+  const coming = items.filter(i => ['approved', 'scheduled'].includes(i.status));
+  const past = items.filter(i => ['done', 'cancelled'].includes(i.status)).reverse();
+  const urls = await mkUrls(items.flatMap(i => (i.media || []).map(f => f.path)));
+  const card = i => `<div class="card" style="margin-bottom:12px">
+      <div class="row"><b>${esc(i.title)}</b><span class="chip">${esc(mkKind(i.kind))}</span>${mkChip(i.status)}<span class="sp"></span><span class="note">${i.due_at ? `Goes out ${mkWhen(i.due_at)}` : ''}</span></div>
+      ${i.channels?.length ? `<div class="note">${esc(i.channels.join(', '))}</div>` : ''}
+      ${i.body ? `<div style="white-space:pre-wrap;margin-top:8px">${esc(i.body)}</div>` : ''}
+      ${mkFiles(i.media, urls)}
+      ${i.client_note ? `<p class="note">Your note: ${esc(i.client_note)}</p>` : ''}
+      ${act && ['awaiting', 'changes', 'approved'].includes(i.status) ? `<div class="row" style="margin-top:10px">
+        <button class="btn" data-ok="${i.id}">Approve</button>
+        <input data-note="${i.id}" placeholder="What should change?" style="flex:1;min-width:200px">
+        <button class="btn ghost" data-ch="${i.id}">Ask for changes</button></div>` : ''}</div>`;
+  el.innerHTML = `
+    <div class="card" style="margin-bottom:14px"><div class="row"><div><b>Standing approval</b>
+      <div class="note">${standing ? 'On: Hangr sends your texts, emails and posts without asking each time. You can still see everything here and ask for changes.' : 'Off: nothing goes to your customers or your pages until you approve it here.'}</div></div>
+      <span class="sp"></span>${act ? `<button class="btn ghost" id="hmStand">${standing ? 'Turn standing approval off' : 'Turn standing approval on'}</button>` : ''}</div></div>
+    <h2>Waiting for you (${open.length})</h2>
+    ${open.length ? open.map(card).join('') : '<p class="note">Nothing waiting. Hangr will let you know when the next month is ready.</p>'}
+    <h2 style="margin-top:18px">Coming up</h2>
+    ${coming.length ? coming.map(card).join('') : '<p class="note">Nothing approved and waiting to go out.</p>'}
+    ${past.length ? `<h2 style="margin-top:18px">Gone out</h2><div class="card scroll"><table><tr><th>When</th><th>What</th><th>Title</th><th>Status</th></tr>
+      ${past.slice(0, 60).map(i => `<tr><td>${mkDay(i.due_at || i.updated_at)}</td><td>${esc(mkKind(i.kind))}</td><td>${esc(i.title)}</td><td>${mkChip(i.status)}</td></tr>`).join('')}</table></div>` : ''}`;
+  const decide = async (id, d) => {
+    const note = el.querySelector(`[data-note="${id}"]`)?.value || '';
+    if (d === 'changes' && !note.trim()) { alert('Say what should change.'); return; }
+    const { error } = await sb.rpc('mkt_decide', { p_item: id, p_decision: d, p_note: note });
+    if (error) return alert(error.message);
+    hmApprovals(el);
+  };
+  el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => decide(b.dataset.ok, 'approved'));
+  el.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => decide(b.dataset.ch, 'changes'));
+  const sb1 = $('#hmStand');
+  if (sb1) sb1.onclick = async () => {
+    if (!standing && !confirm('Let Hangr send texts, emails and posts without asking you each time?')) return;
+    const { error } = await sb.rpc('mkt_set_standing', { p_org: S.org.id, p_on: !standing });
+    if (error) return alert(error.message);
+    hmApprovals(el);
+  };
+}
+
+async function seoTrend(org) {
+  const [s, a] = await Promise.all([
+    sb.from('mkt_sites').select('*').eq('org_id', org).eq('active', true).order('url'),
+    sb.from('mkt_seo_audits').select('id,site_id,run_at,score,grade,categories,source').eq('org_id', org).order('run_at', { ascending: true })]);
+  return { sites: s.data || [], audits: a.data || [] };
+}
+const seoBars = list => `<div style="display:flex;gap:4px;align-items:flex-end;height:70px;margin:8px 0">${list.slice(-12).map(a => `<div title="${mkDay(a.run_at)}: ${a.score}" style="flex:1;max-width:34px;background:var(--bar);height:${Math.max(4, a.score * 0.7)}px;border-radius:3px 3px 0 0;position:relative"><span style="position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:11px">${Math.round(a.score)}</span></div>`).join('')}</div>`;
+
+async function hmReport(el) {
+  const [rp, seo] = await Promise.all([
+    sb.from('mkt_reports').select('id,month,title,sent_at').eq('org_id', S.org.id).order('month', { ascending: false }),
+    seoTrend(S.org.id)]);
+  if (rp.error) return mkErr(el, rp.error);
+  const reps = rp.data || [];
+  el.innerHTML = `<div class="grid g2">
+    <div class="card"><h2>Monthly reports</h2>
+      ${reps.length ? `<table><tr><th>Month</th><th>Report</th></tr>${reps.map(r => `<tr class="click" data-rep="${r.id}"><td>${new Date(r.month + 'T00:00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</td><td>${esc(r.title || 'Marketing report')}</td></tr>`).join('')}</table>`
+        : '<p class="note">Your first monthly report arrives early next month: texts and emails sent, customers who came back because of them, extra sales against what it cost, your Google search results, reviews and website enquiries.</p>'}
+    </div>
+    <div class="card"><h2>Google search health</h2>
+      ${seo.sites.length ? seo.sites.map(s => { const l = seo.audits.filter(a => a.site_id === s.id); const last = l[l.length - 1];
+        return `<div style="margin-bottom:12px"><div class="row"><b>${esc(s.label || s.url)}</b><span class="sp"></span>${last ? `<b style="font-size:20px">${Math.round(last.score)}</b><span class="mu">/100</span>` : '<span class="note">first check due</span>'}</div>
+          ${l.length ? seoBars(l) : ''}${last ? `<div class="note">Checked ${mkDay(last.run_at)}: ${esc(last.grade || '')}. Hangr works through the fixes each month.</div>` : ''}</div>`; }).join('')
+        : '<p class="note">Hangr checks your website once a month once it is set up.</p>'}
+    </div></div>
+    <div id="hmRep"></div>`;
+  el.querySelectorAll('[data-rep]').forEach(tr => tr.onclick = async () => {
+    const { data } = await sb.from('mkt_reports').select('html,title').eq('id', tr.dataset.rep).single();
+    const box = $('#hmRep'); box.innerHTML = '<div class="card" style="margin-top:14px"><iframe id="hmFrame" style="width:100%;height:900px;border:0"></iframe></div>';
+    $('#hmFrame').srcdoc = data?.html || '<p>Not ready yet.</p>';
+  });
+}
+
+async function hmSend(el) {
+  const { data, error } = await sb.from('mkt_dropbox').select('*').eq('org_id', S.org.id).order('created_at', { ascending: false }).limit(60);
+  if (error) return mkErr(el, error);
+  const urls = await mkUrls((data || []).flatMap(d => (d.files || []).map(f => f.path)));
+  const act = canMktAct() || isMarketer();
+  el.innerHTML = `${act ? `<div class="card" style="margin-bottom:14px"><h2>Send us something</h2>
+      <p class="note">Photos of your shop, staff, a great before-and-after, a new service, a price change, an award, a community event. Hangr turns them into posts, blogs and signs.</p>
+      <textarea id="hsNote" placeholder="What's the news? Anything we should say or not say?"></textarea>
+      <div class="row" style="margin-top:8px"><input type="file" id="hsFiles" multiple accept="image/*,application/pdf,video/*"><span class="sp"></span><button class="btn" id="hsGo">Send to Hangr</button></div>
+      <p class="note" id="hsMsg"></p></div>` : ''}
+    <h2>Sent so far</h2>
+    ${(data || []).length ? data.map(d => `<div class="card" style="margin-bottom:10px"><div class="row"><b>${mkWhen(d.created_at)}</b><span class="mu">${esc(d.created_by_email || '')}</span><span class="sp"></span>
+        <span class="chip ${d.status === 'used' ? 'ok' : d.status === 'new' ? 'brass' : ''}">${d.status === 'used' ? 'Used' : d.status === 'new' ? 'With Hangr' : 'Filed'}</span></div>
+        ${d.note ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(d.note)}</div>` : ''}${mkFiles(d.files, urls)}
+        ${d.used_note ? `<p class="note">Hangr: ${esc(d.used_note)}</p>` : ''}</div>`).join('') : '<p class="note">Nothing sent yet.</p>'}`;
+  const go = $('#hsGo');
+  if (go) go.onclick = async () => {
+    const msg = $('#hsMsg'), files = [...$('#hsFiles').files], note = $('#hsNote').value;
+    if (!note.trim() && !files.length) { msg.textContent = 'Add a note or a photo.'; return; }
+    go.disabled = true; msg.textContent = files.length ? `Uploading ${files.length} file(s)…` : 'Sending…';
+    try {
+      const up = await mkUpload(S.org.id, 'drop', files);
+      const { error } = await sb.rpc('mkt_drop', { p_org: S.org.id, p_note: note, p_files: up });
+      if (error) throw error;
+      hmSend(el);
+    } catch (e) { msg.textContent = e.message || e; go.disabled = false; }
+  };
+}
+
+async function hmEnquiries(el) {
+  const { data, error } = await sb.from('mkt_enquiries').select('*').eq('org_id', S.org.id).order('created_at', { ascending: false }).limit(200);
+  if (error) return mkErr(el, error);
+  const rows = data || [], act = canMktAct() || isMarketer();
+  el.innerHTML = rows.length ? `<div class="card scroll"><table><tr><th>When</th><th>Name</th><th>Phone</th><th>Email</th><th>Message</th><th>Done</th></tr>
+    ${rows.map(r => `<tr><td>${mkWhen(r.created_at)}</td><td>${esc(r.name)}</td><td>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</td><td>${r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</td>
+      <td style="white-space:pre-wrap;max-width:420px">${esc(r.message)}</td><td>${act ? `<input type="checkbox" data-done="${r.id}" ${r.status === 'done' ? 'checked' : ''}>` : (r.status === 'done' ? 'Yes' : '')}</td></tr>`).join('')}</table></div>`
+    : '<div class="card"><p class="note">Enquiries from your website land here, and are emailed to you as they come in. None yet.</p></div>';
+  el.querySelectorAll('[data-done]').forEach(c => c.onchange = async () => {
+    const { error } = await sb.rpc('mkt_enquiry_done', { p_id: c.dataset.done, p_done: c.checked });
+    if (error) { alert(error.message); c.checked = !c.checked; }
+  });
+}
+
+/* ================= Hangr's workroom ================= */
+async function workView(sub = 'clients', arg) {
+  if (!WK_TABS.some(t => t[0] === sub)) sub = 'clients';
+  app.innerHTML = `${pageHead('Workroom', WK_TABS.find(t => t[0] === sub)[1])}<div id="wk"></div>`;
+  const el = $('#wk');
+  const { data: clients, error } = await sb.rpc('mkt_workroom');
+  if (error) return mkErr(el, error);
+  S.mkClients = clients || [];
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, sites: wkSites })[sub](el, arg);
+}
+const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
+const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+
+async function wkClients(el) {
+  const cs = S.mkClients;
+  el.innerHTML = `<div class="card scroll"><table><tr><th>Client</th><th>Level</th><th>Standing approval</th><th>Waiting on client</th><th>Changes asked</th><th>Our drafts</th><th>New photos & news</th><th>New enquiries</th><th>SEO</th></tr>
+    ${cs.map(c => `<tr><td><a href="#/work/items/${c.org_id}">${esc(c.name)}</a></td><td>${esc(c.level || '')}</td><td>${c.standing ? '<span class="chip ok">On</span>' : 'Off'}</td>
+      <td>${c.awaiting || ''}</td><td>${c.changes ? `<span class="chip bad">${c.changes}</span>` : ''}</td><td>${c.drafts || ''}</td>
+      <td>${c.new_drops ? `<a href="#/work/drops/${c.org_id}"><span class="chip brass">${c.new_drops}</span></a>` : ''}</td><td>${c.new_enquiries || ''}</td>
+      <td>${(c.sites || []).map(s => `<a href="#/work/seo/${s.id}">${esc(s.label || s.url)}</a> ${s.score != null ? `<b>${Math.round(s.score)}</b>${s.prev != null ? ` <span class="${s.score >= s.prev ? 'up' : 'dn'}">${s.score >= s.prev ? '+' : ''}${Math.round(s.score - s.prev)}</span>` : ''}` : '<span class="mu">no audit</span>'}`).join('<br>')}</td></tr>`).join('')}
+    </table></div>
+    <p class="note">A business becomes a client when the marketing module is switched on for it (ask Claude: one row in org_modules). Its owner and admins then see Hangr Marketing in their Ops menu; add a "Marketing contact" login in Admin > People for someone who should see only those pages.</p>`;
+}
+
+async function wkItems(el, orgArg) {
+  const f = { org: orgArg || '', status: 'open' };
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>New item for a client</h2>
+      <div class="row">${wkOrgSel('wiOrg', orgArg || S.mkClients[0]?.org_id, false)}<select id="wiKind">${MK_KINDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+        <input id="wiTitle" placeholder="Title, e.g. Doona season post" style="flex:1;min-width:220px"></div>
+      <textarea id="wiBody" placeholder="The words: caption, text message, email copy or what the sign says" style="margin-top:8px"></textarea>
+      <div class="row" style="margin-top:8px"><input id="wiCh" placeholder="Where: facebook, instagram, google" style="min-width:240px">
+        <label class="note">Goes out <input id="wiDue" type="datetime-local"></label><input type="file" id="wiFiles" multiple></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" data-save="draft">Save as draft</button><button class="btn" data-save="awaiting">Send to client to approve</button>
+        <button class="btn ghost" data-save="approved" title="Only for clients with standing approval on">Approved (standing approval)</button><span class="note" id="wiMsg"></span></div></div>
+    <div class="row" style="margin-bottom:10px">${wkOrgSel('wiF', f.org)}<div class="seg" id="wiSt">${[['open', 'Open'], ['draft', 'Drafts'], ['awaiting', 'Waiting'], ['changes', 'Changes asked'], ['coming', 'Approved / scheduled'], ['past', 'Gone out']].map(([k, t]) => `<button data-st="${k}" class="${k === f.status ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div id="wiList"></div>`;
+  const list = $('#wiList');
+  const load = async () => {
+    let q = sb.from('mkt_items').select('*').order('due_at', { ascending: true, nullsFirst: false }).limit(400);
+    if (f.org) q = q.eq('org_id', f.org);
+    const want = { open: ['draft', 'awaiting', 'changes', 'approved', 'scheduled'], coming: ['approved', 'scheduled'], past: ['done', 'cancelled'] }[f.status] || [f.status];
+    q = q.in('status', want);
+    const { data, error } = await q;
+    if (error) return mkErr(list, error);
+    const urls = await mkUrls((data || []).flatMap(i => (i.media || []).map(x => x.path)));
+    list.innerHTML = (data || []).length ? data.map(i => `<div class="card" style="margin-bottom:10px">
+        <div class="row"><b>${esc(wkName(i.org_id))}</b><span class="chip">${esc(mkKind(i.kind))}</span><b>${esc(i.title)}</b>${mkChip(i.status)}<span class="sp"></span><span class="note">${i.due_at ? mkWhen(i.due_at) : 'no date'}</span></div>
+        ${i.body ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(i.body)}</div>` : ''}${mkFiles(i.media, urls)}
+        ${i.client_note ? `<div class="card alert" style="margin-top:8px">Client: ${esc(i.client_note)}</div>` : ''}
+        <div class="row" style="margin-top:8px"><select data-set="${i.id}">${Object.entries(MK_STATUS).map(([k, [t]]) => `<option value="${k}" ${k === i.status ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <button class="btn ghost sm" data-edit="${i.id}">Edit words</button><button class="btn ghost sm" data-del="${i.id}" ${i.status === 'draft' ? '' : 'hidden'}>Delete draft</button></div></div>`).join('')
+      : '<p class="note">Nothing here.</p>';
+    list.querySelectorAll('[data-set]').forEach(s => s.onchange = async () => {
+      const { error } = await sb.from('mkt_items').update({ status: s.value, updated_at: new Date().toISOString() }).eq('id', s.dataset.set);
+      if (error) alert(error.message); load();
+    });
+    list.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => {
+      const it = data.find(x => x.id === b.dataset.edit);
+      const body = prompt('Words', it.body || ''); if (body == null) return;
+      const back = ['approved', 'changes'].includes(it.status) && confirm('Send it back to the client to approve again?');
+      const { error } = await sb.from('mkt_items').update({ body, updated_at: new Date().toISOString(), ...(back ? { status: 'awaiting' } : {}) }).eq('id', it.id);
+      if (error) alert(error.message); load();
+    });
+    list.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this draft?')) return;
+      const { error } = await sb.from('mkt_items').delete().eq('id', b.dataset.del).eq('status', 'draft');
+      if (error) alert(error.message); load();
+    });
+  };
+  $('#wiF').onchange = e => { f.org = e.target.value; load(); };
+  $('#wiSt').onclick = e => { const b = e.target.closest('[data-st]'); if (!b) return; f.status = b.dataset.st; $('#wiSt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); load(); };
+  el.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const msg = $('#wiMsg'), org = $('#wiOrg').value, title = $('#wiTitle').value.trim();
+    if (!title) { msg.textContent = 'Give it a title.'; return; }
+    const st = b.dataset.save, client = S.mkClients.find(c => c.org_id === org);
+    if (st === 'approved' && !client?.standing) { msg.textContent = `${client?.name || 'This client'} hasn't turned standing approval on, so send it to them to approve.`; return; }
+    b.disabled = true; msg.textContent = 'Saving…';
+    try {
+      const media = await mkUpload(org, 'items', [...$('#wiFiles').files]);
+      const due = $('#wiDue').value ? new Date($('#wiDue').value).toISOString() : null;
+      const { error } = await sb.from('mkt_items').insert({ org_id: org, kind: $('#wiKind').value, title, body: $('#wiBody').value || null, media, due_at: due, status: st,
+        channels: $('#wiCh').value.split(',').map(x => x.trim()).filter(Boolean) });
+      if (error) throw error;
+      ['wiTitle', 'wiBody', 'wiCh', 'wiDue'].forEach(id => $('#' + id).value = ''); $('#wiFiles').value = '';
+      msg.textContent = st === 'awaiting' ? 'Sent to the client.' : 'Saved.'; load();
+    } catch (e) { msg.textContent = e.message || e; }
+    b.disabled = false;
+  });
+  load();
+}
+
+async function wkDrops(el, orgArg) {
+  let q = sb.from('mkt_dropbox').select('*').order('created_at', { ascending: false }).limit(200);
+  if (orgArg) q = q.eq('org_id', orgArg);
+  const { data, error } = await q;
+  if (error) return mkErr(el, error);
+  const urls = await mkUrls((data || []).flatMap(d => (d.files || []).map(f => f.path)));
+  el.innerHTML = `<div class="row" style="margin-bottom:10px">${wkOrgSel('wdF', orgArg || '')}</div>
+    ${(data || []).length ? data.map(d => `<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(wkName(d.org_id))}</b><span class="mu">${mkWhen(d.created_at)} · ${esc(d.created_by_email || '')}</span><span class="sp"></span>
+        <select data-st="${d.id}">${[['new', 'New'], ['used', 'Used'], ['archived', 'Filed']].map(([k, t]) => `<option value="${k}" ${k === d.status ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${d.note ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(d.note)}</div>` : ''}${mkFiles(d.files, urls)}
+      <div class="row" style="margin-top:6px"><input data-un="${d.id}" value="${esc(d.used_note || '')}" placeholder="Note to the client, e.g. used in the 14 Jan post" style="flex:1"><button class="btn ghost sm" data-sv="${d.id}">Save note</button></div></div>`).join('')
+      : '<p class="note">Nothing sent in yet.</p>'}`;
+  $('#wdF').onchange = e => { location.hash = e.target.value ? `#/work/drops/${e.target.value}` : '#/work/drops'; };
+  el.querySelectorAll('[data-st]').forEach(s => s.onchange = async () => { const { error } = await sb.from('mkt_dropbox').update({ status: s.value }).eq('id', s.dataset.st); if (error) alert(error.message); });
+  el.querySelectorAll('[data-sv]').forEach(b => b.onclick = async () => {
+    const v = el.querySelector(`[data-un="${b.dataset.sv}"]`).value;
+    const { error } = await sb.from('mkt_dropbox').update({ used_note: v || null }).eq('id', b.dataset.sv);
+    b.textContent = error ? 'Failed' : 'Saved';
+  });
+}
+
+async function wkSeo(el, siteArg) {
+  const sites = S.mkClients.flatMap(c => (c.sites || []).map(s => ({ ...s, org: c.name })));
+  if (!sites.length) { el.innerHTML = '<p class="note">No sites yet. Add one under Sites.</p>'; return; }
+  const site = sites.find(s => s.id === siteArg) || sites[0];
+  const { data: aud, error } = await sb.from('mkt_seo_audits').select('*').eq('site_id', site.id).order('run_at', { ascending: true });
+  if (error) return mkErr(el, error);
+  const last = aud[aud.length - 1];
+  const done = last?.fixes_done || {};
+  const issues = Object.entries(last?.issues || {}).flatMap(([cat, list]) => (list || []).map((t, n) => ({ cat, t, key: `${cat}:${n}:${String(t).slice(0, 40)}` })));
+  el.innerHTML = `<div class="row" style="margin-bottom:12px"><select id="wsSite">${sites.map(s => `<option value="${s.id}" ${s.id === site.id ? 'selected' : ''}>${esc(s.org)}: ${esc(s.label || s.url)}</option>`).join('')}</select>
+      <a href="${esc(site.url)}" target="_blank" rel="noopener">${esc(site.url)}</a><span class="sp"></span>
+      ${site.requested_at ? `<span class="chip brass">Audit asked for ${mkWhen(site.requested_at)}: runs at the next 8am or 2pm</span>` : '<button class="btn ghost" id="wsRun">Run an audit now</button>'}</div>
+    ${last ? `<div class="grid g2">
+      <div class="card"><h2>Score</h2><div class="row"><b style="font-size:30px">${Math.round(last.score)}</b><span class="mu">/100 · ${esc(last.grade || '')} · ${mkDay(last.run_at)} · ${last.pages || '?'} pages · ${last.source === 'laptop' ? 'laptop audit' : 'hosted audit'}</span></div>${seoBars(aud)}</div>
+      <div class="card"><h2>By category</h2><table><tr><th>Category</th><th>Weight</th><th>Score</th></tr>${Object.entries(last.categories || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.weight}%</td><td>${v.score}</td></tr>`).join('')}</table></div></div>
+      <div class="card" style="margin-top:14px"><h2>Fixes from the latest audit</h2>
+        ${issues.length ? `<table><tr><th>Done</th><th>Area</th><th>Fix</th></tr>${issues.map(i => `<tr><td><input type="checkbox" data-fix="${esc(i.key)}" ${done[i.key] ? 'checked' : ''}></td><td>${esc(i.cat)}</td><td style="max-width:760px;overflow-wrap:anywhere">${esc(String(i.t).slice(0, 600))}</td></tr>`).join('')}</table>` : '<p class="note">No issues listed.</p>'}
+      </div>
+      ${last.report_md ? `<details class="card" style="margin-top:14px"><summary>Full report text</summary><pre style="white-space:pre-wrap;font-size:12.5px">${esc(last.report_md)}</pre></details>` : ''}`
+      : '<p class="note">No audit yet for this site.</p>'}`;
+  $('#wsSite').onchange = e => { location.hash = `#/work/seo/${e.target.value}`; };
+  const run = $('#wsRun');
+  if (run) run.onclick = async () => { const { error } = await sb.from('mkt_sites').update({ requested_at: new Date().toISOString() }).eq('id', site.id); if (error) return alert(error.message); workView('seo', site.id); };
+  el.querySelectorAll('[data-fix]').forEach(c => c.onchange = async () => {
+    const fx = { ...(last.fixes_done || {}) };
+    if (c.checked) fx[c.dataset.fix] = { by: S.user.email, at: new Date().toISOString() }; else delete fx[c.dataset.fix];
+    const { error } = await sb.from('mkt_seo_audits').update({ fixes_done: fx }).eq('id', last.id);
+    if (error) { alert(error.message); c.checked = !c.checked; } else last.fixes_done = fx;
+  });
+}
+
+async function wkSites(el) {
+  const { data, error } = await sb.from('mkt_sites').select('*').order('url');
+  if (error) return mkErr(el, error);
+  el.innerHTML = `<div class="card scroll"><table><tr><th>Client</th><th>Site</th><th>Name</th><th>Monthly audit</th><th>Audit day</th><th>Pages</th><th>Active</th><th></th></tr>
+    ${(data || []).map(s => `<tr data-id="${s.id}"><td>${esc(wkName(s.org_id))}</td><td><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a></td>
+      <td><input data-f="label" value="${esc(s.label || '')}" style="width:160px"></td><td><input type="checkbox" data-f="audit" ${s.audit ? 'checked' : ''}></td>
+      <td><input type="number" min="1" max="28" data-f="audit_day" value="${s.audit_day}" style="width:60px"></td><td><input type="number" min="10" max="1000" data-f="max_pages" value="${s.max_pages}" style="width:70px"></td>
+      <td><input type="checkbox" data-f="active" ${s.active ? 'checked' : ''}></td><td><button class="btn ghost sm" data-save>Save</button></td></tr>`).join('')}</table></div>
+    <div class="card" style="margin-top:14px"><h2>Add a site</h2><div class="row">${wkOrgSel('wsOrg', S.mkClients[0]?.org_id, false)}<input id="wsUrl" placeholder="https://example.com.au" style="min-width:260px"><input id="wsLabel" placeholder="Name"><button class="btn" id="wsAdd">Add site</button><span class="note" id="wsMsg"></span></div>
+      <p class="note">Each site is audited once a month on its audit day (8am), by the hangr-workers GitHub Action.</p></div>`;
+  el.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const tr = b.closest('tr'), v = k => tr.querySelector(`[data-f="${k}"]`);
+    const { error } = await sb.from('mkt_sites').update({ label: v('label').value || null, audit: v('audit').checked, audit_day: +v('audit_day').value || 1, max_pages: +v('max_pages').value || 300, active: v('active').checked }).eq('id', tr.dataset.id);
+    b.textContent = error ? 'Failed' : 'Saved'; if (error) alert(error.message);
+  });
+  $('#wsAdd').onclick = async () => {
+    let url = $('#wsUrl').value.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(url)) { $('#wsMsg').textContent = 'Type the full address, starting https://'; return; }
+    const { error } = await sb.from('mkt_sites').insert({ org_id: $('#wsOrg').value, url, label: $('#wsLabel').value || null, requested_at: new Date().toISOString() });
+    if (error) { $('#wsMsg').textContent = error.message; return; }
+    workView('sites');
+  };
+}
