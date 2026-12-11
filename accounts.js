@@ -17,6 +17,11 @@ const ACC_ORDER = ['stopped', 'down', 'lost', 'new', 'up', 'steady', 'dormant'];
 const SVC = { stopped: ['Pickups stopped', 'bad', 'regular visits before, none done in the last 2 weeks'],
   down: ['Fewer visits', 'warn', 'visits in the last 4 weeks are 40%+ below usual'],
   problems: ['Problems', 'warn', '2 or more problem stops in the last 4 weeks'], ok: ['', '', ''] };
+function crmCell(c) {
+  if (!c || !(c.open || c.followups_due || c.driver_new)) return '<span class="mu">–</span>';
+  return [c.open ? `<span class="chip ${c.overdue ? 'bad' : 'warn'}">${c.open} open${c.overdue ? `, ${c.overdue} overdue` : ''}</span>` : '',
+    c.followups_due ? `<span class="chip brass">follow-up due</span>` : '', c.driver_new ? `<span class="chip">${c.driver_new} driver report${c.driver_new > 1 ? 's' : ''}</span>` : ''].filter(Boolean).join(' ');
+}
 function svcCell(v) {
   if (!v) return '<span class="mu">–</span>';
   const s = SVC[v.service] || SVC.ok, bits = [];
@@ -37,19 +42,25 @@ function spark(points, lastw) {
 
 async function accountsView(filter = 'commercial') {
   if (filter === 'links') return accountLinksView();
+  if (filter === 'work') return crmWorkView();
+  if (filter === 'drivers') return crmDriversView();
+  if (filter === 'a') return crmAccountView(decodeURIComponent(location.hash.split('/')[3] || ''));
   app.innerHTML = '<p class="note">Loading accounts…</p>';
-  const [{ data, error }, svcRes, linkRes] = await Promise.all([sb.rpc('account_health', { p_org: S.org.id }),
-    sb.rpc('account_service', { p_org: S.org.id }), sb.from('account_links').select('status, contact_id').eq('org_id', S.org.id)]);
+  const [{ data, error }, svcRes, linkRes, crmRes] = await Promise.all([sb.rpc('account_health', { p_org: S.org.id }),
+    sb.rpc('account_service', { p_org: S.org.id }), sb.from('account_links').select('status, contact_id').eq('org_id', S.org.id),
+    sb.rpc('crm_overview', { p_org: S.org.id })]);
   if (error) { app.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const all = data.rows || [], lastw = data.last_week_end;
   const svc = Object.fromEntries(((svcRes.data || {}).rows || []).map(v => [v.contact_id, v]));
   const toCheck = (linkRes.data || []).filter(l => l.status === 'suggested').length;
-  all.forEach(r => { r.svc = svc[r.contact_id] || null; });
+  const crm = Object.fromEntries(((crmRes.data || {}).rows || []).map(v => [v.contact_id, v]));
+  const crmTot = crmRes.data || {};
+  all.forEach(r => { r.svc = svc[r.contact_id] || null; r.crm = crm[r.contact_id] || null; });
   const owners = [...new Set(['Jess', 'Peri', 'Baburam', 'David', ...all.map(r => r.owner).filter(Boolean)])];
   const st = { stream: filter, owner: '', status: '', q: '' };
   const render = () => {
     let rows = all.filter(r => (st.stream === 'all' || r.stream === st.stream) && (!st.owner || (st.owner === '(none)' ? !r.owner : r.owner === st.owner))
-      && (!st.status || (st.status.startsWith('svc:') ? r.svc?.service === st.status.slice(4) : r.status === st.status)) && (!st.q || r.name.toLowerCase().includes(st.q.toLowerCase())));
+      && (!st.status || (st.status === 'crm:open' ? r.crm?.open : st.status === 'crm:fu' ? r.crm?.followups_due : st.status.startsWith('svc:') ? r.svc?.service === st.status.slice(4) : r.status === st.status)) && (!st.q || r.name.toLowerCase().includes(st.q.toLowerCase())));
     rows.forEach(r => { r.r4 = per4(r.recent, r.win); r.n4 = per4(r.norm, r.win); r.gap = r.n4 - r.r4; });
     rows.sort((a, b) => ACC_ORDER.indexOf(a.status) - ACC_ORDER.indexOf(b.status) || ((['down', 'stopped'].includes(a.status) ? b.gap - a.gap : b.r52 - a.r52)));
     const scope = all.filter(r => st.stream === 'all' || r.stream === st.stream);
@@ -65,10 +76,11 @@ async function accountsView(filter = 'commercial') {
       <div class="tile"><div class="l">New</div><div class="v">${scope.filter(r => r.status === 'new').length}</div><div class="d mu">${money(scope.filter(r => r.status === 'new').reduce((a, r) => a + per4(r.recent, r.win), 0))} a month</div></div>
     </div>
     <div class="card" style="margin-top:14px"><div class="scroll"><table>
-      <tr><th>Account</th><th>Status</th><th>SameDay, last 4 weeks</th><th>Last 26 weeks</th><th>Recent, a month</th><th>Usual, a month</th><th>Change</th><th>12 wks vs LY</th><th>52 weeks</th><th>Last invoice</th><th>Owner</th><th>Watch</th><th style="text-align:left">Note</th></tr>
+      <tr><th>Account</th><th>Status</th><th>Problems</th><th>SameDay, last 4 weeks</th><th>Last 26 weeks</th><th>Recent, a month</th><th>Usual, a month</th><th>Change</th><th>12 wks vs LY</th><th>52 weeks</th><th>Last invoice</th><th>Owner</th><th>Watch</th><th style="text-align:left">Note</th></tr>
       ${rows.map(r => { const s = ACC_STATUS[r.status] || [r.status, '', '']; return `<tr>
-        <td style="white-space:normal;min-width:180px">${esc(r.name)}<div class="note">${esc(r.segment || '')}${st.stream === 'all' ? ' · ' + esc(r.stream) : ''}${r.win === 8 ? ' · billed monthly or irregularly' : ''}</div></td>
+        <td style="white-space:normal;min-width:180px"><a href="#/accounts/a/${encodeURIComponent(r.contact_id)}">${esc(r.name)}</a><div class="note">${esc(r.segment || '')}${st.stream === 'all' ? ' · ' + esc(r.stream) : ''}${r.win === 8 ? ' · billed monthly or irregularly' : ''}</div></td>
         <td><span class="chip ${s[1]}" title="${esc(s[2])}">${s[0]}</span></td>
+        <td>${crmCell(r.crm)}</td>
         <td style="text-align:left">${svcCell(r.svc)}</td>
         <td>${spark(r.spark, lastw)}</td><td>${money(r.r4)}</td><td>${r.n4 ? money(r.n4) : '–'}</td>
         <td>${r.n4 ? pctTxt(r.r4 / r.n4 - 1) : '–'}</td><td>${r.ly12 ? pctTxt(r.r12 / r.ly12 - 1) : '<span class="mu">–</span>'}</td>
@@ -87,8 +99,10 @@ async function accountsView(filter = 'commercial') {
   <div class="row ph"><h1 class="pt"><small>Accounts</small>Account health</h1><span class="sp"></span>
     <select id="fStream"><option value="commercial">Commercial</option><option value="restoration">Restoration</option><option value="dr_drapes">Dr Drapes</option><option value="all">All streams</option></select>
     <select id="fOwner"><option value="">Every owner</option>${owners.map(o => `<option>${esc(o)}</option>`).join('')}<option>(none)</option></select>
-    <select id="fStatus"><option value="">Every status</option>${ACC_ORDER.map(k => `<option value="${k}">${ACC_STATUS[k][0]}</option>`).join('')}${['stopped', 'down', 'problems'].map(k => `<option value="svc:${k}">SameDay: ${SVC[k][0]}</option>`).join('')}</select>
+    <select id="fStatus"><option value="">Every status</option>${ACC_ORDER.map(k => `<option value="${k}">${ACC_STATUS[k][0]}</option>`).join('')}${['stopped', 'down', 'problems'].map(k => `<option value="svc:${k}">SameDay: ${SVC[k][0]}</option>`).join('')}<option value="crm:open">Open problems</option><option value="crm:fu">Follow-up due</option></select>
     <input id="fQ" placeholder="Search" style="width:150px">
+    <a class="btn" href="#/accounts/work">To do${crmTot.followups_due ? ` (${crmTot.followups_due} due)` : ''}</a>
+    <a class="btn ghost" href="#/accounts/drivers">Driver reports${crmTot.driver_new ? ` (${crmTot.driver_new})` : ''}</a>
     <a class="btn ghost" href="#/accounts/links">Link SameDay customers${toCheck ? ` (${toCheck} to check)` : ''}</a></div>
   <div id="accBody"></div>`;
   $('#fStream').value = st.stream;

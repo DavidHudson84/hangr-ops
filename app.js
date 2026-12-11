@@ -44,6 +44,9 @@ const isAdmin = () => canEdit() || isViewer();
 const canUpload = () => canEdit() || memFor(S.org?.id).some(m => m.role === 'va');
 // the VA runs the monthly $200 draw / free order (picks, redraws, winner texts, contacted / credit ticks)
 const isVA = () => !isAdmin() && memFor(S.org?.id).some(m => m.role === 'va');
+// Account manager (Jess, Peri): Accounts and the account CRM only; no labour, wages, retail customers or marketing
+const isAcctMgr = () => !isAdmin() && memFor(S.org?.id).some(m => m.role === 'accounts');
+const canAccounts = () => isAdmin() || isAcctMgr();
 const myStores = () => isAdmin() ? S.stores : S.stores.filter(s => memFor(S.org?.id).some(m => m.store_id === s.id));
 
 /* ---------- auth ---------- */
@@ -123,7 +126,7 @@ function navModel() {
   if (st.length === 1 && !isAdmin()) m.push({ key: 'store', label: st[0].name, href: `#/store/${st[0].code}`, match: ['#/store'] });
   else if (st.length) m.push({ key: 'store', label: 'Stores', href: `#/store/${st[0].code}`, match: ['#/store', '#/list'], kids: [{ items: st.map(s => [`#/store/${s.code}`, s.name]) }] });
   if (isAdmin() || st.length) m.push({ key: 'customers', label: 'Customers', href: '#/customers', match: ['#/customers', '#/customer'] });
-  if (isAdmin()) m.push({ key: 'accounts', label: 'Accounts', href: '#/accounts', match: ['#/accounts'] });
+  if (canAccounts()) m.push({ key: 'accounts', label: 'Accounts', href: '#/accounts', match: ['#/accounts'], kids: [{ items: [['#/accounts', 'Account health'], ['#/accounts/work', 'To do'], ['#/accounts/drivers', 'Driver reports'], ['#/accounts/links', 'Link SameDay customers']] }] });
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (isMktClient()) m.push({ key: 'hm', label: 'Hangr Marketing', href: '#/hm/approvals', match: ['#/hm'], def: '#/hm/approvals', kids: [{ items: HM_TABS.map(([k, t]) => [`#/hm/${k}`, t]) }] });
@@ -538,7 +541,7 @@ function route(keep) {
   if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
   if (h[0] === 'hm' && isMktClient()) return go(hmView, h[1]);
   if (h[0] === 'work' && isMarketer()) return go(workView, h[1], h[2]);
-  if (h[0] === 'accounts' && isAdmin()) return go(accountsView, h[1]);
+  if (h[0] === 'accounts' && canAccounts()) return go(accountsView, h[1]);
   if (h[0] === 'labour' && isAdmin()) return go(labourView, h[1], h[2], h[3]);
   if (h[0] === 'customers') return go(customersView, h[1] ? decodeURIComponent(h[1]) : '');
   if (h[0] === 'customer' && h[1]) return go(customerView, h[1]);
@@ -551,6 +554,7 @@ function route(keep) {
   if (canUpload()) { location.hash = '#/upload'; return; }
   if (isMktClient()) { location.hash = '#/hm/approvals'; return; }
   if (isMarketer()) { location.hash = '#/work/clients'; return; }
+  if (isAcctMgr()) { location.hash = '#/accounts/work'; return; }
   app.innerHTML = '<div class="card">No store assigned to this login yet.</div>';
 }
 
@@ -1294,7 +1298,7 @@ async function peopleCard(el, note = '') {
   const storeName = id => S.stores.find(s => s.id === id)?.name || '';
   const when = t => t ? new Date(t).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '<span class="mu">never</span>';
   const tf = x => x.two_factor ? '<span class="up">on</span>' : '<span class="dn">not yet</span>';
-  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'Group manager / director (view only)'], ['store_manager', 'Store co-ordinator'], ['va', 'Uploads only'], ['marketing', 'Marketing contact (Hangr Marketing only)']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
+  const roleSel = (m) => `<select data-role="${m.id}">${[['org_admin', 'Admin'], ['viewer', 'Group manager / director (view only)'], ['store_manager', 'Store co-ordinator'], ['va', 'Uploads only'], ['marketing', 'Marketing contact (Hangr Marketing only)'], ['accounts', 'Account manager (Accounts only)']].map(([v, n]) => `<option value="${v}" ${v === m.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <select data-rstore="${m.id}" ${m.role === 'store_manager' ? '' : 'hidden'}>${S.stores.filter(s => s.active).map(s => `<option value="${s.id}" ${s.id === m.store_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
   const held = em => new Set([...d.members, ...d.invites].filter(x => (x.email || '').toLowerCase() === (em || '').toLowerCase()).map(x => x.store_id).filter(Boolean));
   const addStore = x => { if (x.role !== 'store_manager') return ''; const h = held(x.email), opts = S.stores.filter(s => s.active && !h.has(s.id));
@@ -1313,7 +1317,7 @@ async function peopleCard(el, note = '') {
     <div class="inv-form">
       <label>Full name<input id="iName" placeholder="e.g. Sam Musgrave" autocomplete="off"></label>
       <label>Email address<input id="iEmail" type="email" placeholder="name@business.com.au" autocomplete="off"></label>
-      <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (their store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option>${isMktClient() ? '<option value="marketing">Marketing contact: sees only the Hangr Marketing pages (approvals, report, photos, enquiries)</option>' : ''}</select></label>
+      <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (their store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option>${isMktClient() ? '<option value="marketing">Marketing contact: sees only the Hangr Marketing pages (approvals, report, photos, enquiries)</option><option value="accounts">Account manager (Accounts and the account CRM; no wages, labour or retail customers)</option>' : ''}</select></label>
       <label id="iStoreL">Store<select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
       <button class="btn" id="iGo">Send invite</button></div>
     <p class="note">They get an email from Hangr Ops with a link to set their password, then set up two-factor on their phone. Store co-ordinators see only their store; to give someone a second store (say Route as well), use "+ add a store" on their row. Each store shows as its own row and can be removed on its own. Invite links work for 24 hours; "Send invite again" makes a fresh one.</p>
@@ -1477,7 +1481,7 @@ async function locksCard(el, kind = 'sales') {
     if (error) alert(error.message); else locksCard(el, kind);
   });
 }
-const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store co-ordinator', va: 'Uploads only', viewer: 'Group manager / director (view only)', platform: 'Owner', marketing: 'Marketing contact' }[r] || r);
+const roleName = r => ({ org_admin: 'Admin', store_manager: 'Store co-ordinator', va: 'Uploads only', viewer: 'Group manager / director (view only)', platform: 'Owner', marketing: 'Marketing contact', accounts: 'Account manager' }[r] || r);
 
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') loginView(); });
 boot();
