@@ -4,8 +4,8 @@
 //   {mode:'connect'}                     -> platform owner: returns Canva's sign-in URL (OAuth + PKCE)
 //   GET ?state=..&code=..                -> Canva sends the browser back here; tokens saved in Vault, back to the Workroom
 //   {mode:'disconnect'}                  -> platform owner: forget the tokens
-//   {mode:'sync'}                        -> pull brand templates with data fields and their fields into mkt_canva_templates
-//   {mode:'fill', job_id}                -> fill a template (mkt_canva_jobs row made by the screen), export PNGs to
+//   {mode:'sync'} (login, or {key: HANGR_WORKER_KEY}) -> pull brand templates with data fields and their fields into mkt_canva_templates
+//   {mode:'fill', job_id} (login, or worker key) -> fill a template (mkt_canva_jobs row made by the screen), export PNGs to
 //                                           marketing/<org>/canva/<job>/ and, if linked, put the picture on the social post
 // Logins: Workroom staff (app.is_marketer); connect/disconnect platform owner only. Deployed with verify_jwt off because
 // Canva's redirect carries no login; every POST checks the caller's token itself. Client id/secret and tokens: Vault only.
@@ -139,6 +139,26 @@ async function fill(jobId: string) {
   }
 }
 
+async function syncTemplates() {
+  const seen: string[] = [];
+  let cont: string | undefined;
+  do {
+    const q = new URLSearchParams({ dataset: "non_empty", limit: "100" });
+    if (cont) q.set("continuation", cont);
+    const page = await canva(`/brand-templates?${q}`);
+    for (const t of page.items ?? []) {
+      const ds = await canva(`/brand-templates/${t.id}/dataset`);
+      await admin.from("mkt_canva_templates").upsert({ id: t.id, title: t.title, thumbnail: t.thumbnail?.url ?? null,
+        view_url: t.view_url ?? null, dataset: ds.dataset ?? {}, active: true, synced_at: new Date().toISOString() });
+      seen.push(t.id);
+    }
+    cont = page.continuation;
+  } while (cont);
+  const q = admin.from("mkt_canva_templates").update({ active: false });
+  await (seen.length ? q.not("id", "in", `(${seen.map((s) => `"${s}"`).join(",")})`) : q.neq("id", ""));
+  return { templates: seen.length };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
@@ -161,6 +181,17 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   let p: any;
   try { p = await req.json(); } catch { return json({ error: "invalid JSON" }, 400); }
+  // Hangr's worker key (hangr-workers Actions / AIOS) may refresh the template library or run a fill, nothing else
+  if (p?.key) {
+    const { data: ok } = await admin.rpc("mkt_worker_check", { p_key: String(p.key) });
+    if (ok !== true || !["sync", "fill"].includes(p.mode)) return json({ error: "worker key not valid" }, 401);
+    try {
+      if (p.mode === "sync") return json(await syncTemplates());
+      await fill(String(p.job_id ?? ""));   // waits; returns the finished job
+      const { data: job } = await admin.from("mkt_canva_jobs").select("id,status,error,files,edit_url").eq("id", String(p.job_id ?? "")).maybeSingle();
+      return json(job ?? { error: "no such job" });
+    } catch (e) { return json({ error: String((e as Error).message ?? e) }, 500); }
+  }
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Sign in first." }, 401);
   const sb = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
@@ -193,25 +224,7 @@ Deno.serve(async (req) => {
         await admin.rpc("mkt_canva_save_tokens", { p_tokens: null });
         return json({ ok: true });
       }
-      case "sync": {
-        const seen: string[] = [];
-        let cont: string | undefined;
-        do {
-          const q = new URLSearchParams({ dataset: "non_empty", limit: "100" });
-          if (cont) q.set("continuation", cont);
-          const page = await canva(`/brand-templates?${q}`);
-          for (const t of page.items ?? []) {
-            const ds = await canva(`/brand-templates/${t.id}/dataset`);
-            await admin.from("mkt_canva_templates").upsert({ id: t.id, title: t.title, thumbnail: t.thumbnail?.url ?? null,
-              view_url: t.view_url ?? null, dataset: ds.dataset ?? {}, active: true, synced_at: new Date().toISOString() });
-            seen.push(t.id);
-          }
-          cont = page.continuation;
-        } while (cont);
-        const q = admin.from("mkt_canva_templates").update({ active: false });
-        await (seen.length ? q.not("id", "in", `(${seen.map((s) => `"${s}"`).join(",")})`) : q.neq("id", ""));
-        return json({ templates: seen.length });
-      }
+      case "sync": return json(await syncTemplates());
       case "fill": {
         // the caller must be able to see the job under their own login (Workroom staff for that client)
         const { data: job } = await sb.from("mkt_canva_jobs").select("id,status").eq("id", String(p.job_id ?? "")).maybeSingle();
