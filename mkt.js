@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -112,7 +112,7 @@ const seoBars = list => `<div style="display:flex;gap:4px;align-items:flex-end;h
 
 async function hmReport(el) {
   const [rp, seo] = await Promise.all([
-    sb.from('mkt_reports').select('id,month,title,sent_at').eq('org_id', S.org.id).order('month', { ascending: false }),
+    sb.from('mkt_reports').select('id,month,title,sent_at').eq('org_id', S.org.id).not('published_at', 'is', null).order('month', { ascending: false }),
     seoTrend(S.org.id)]);
   if (rp.error) return mkErr(el, rp.error);
   const reps = rp.data || [];
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, sites: wkSites })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, sites: wkSites })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -342,5 +342,78 @@ async function wkSites(el) {
     const { error } = await sb.from('mkt_sites').insert({ org_id: $('#wsOrg').value, url, label: $('#wsLabel').value || null, requested_at: new Date().toISOString() });
     if (error) { $('#wsMsg').textContent = error.message; return; }
     workView('sites');
+  };
+}
+
+
+/* ---------- monthly reports (plan step 2): drafted on the 2nd, Hangr adds its words, then publishes ---------- */
+async function mkFn(body) {
+  const { data, error } = await sb.functions.invoke('mkt-report', { body });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (_) { /* keep */ } throw new Error(m); }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+const mkMonth = m => new Date(m + 'T00:00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+function mkLastMonth() { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Melbourne' })); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); }
+
+async function wkReports(el, repArg) {
+  const { data, error } = await sb.from('mkt_reports').select('id,org_id,month,title,summary,published_at,sent_at,sent_to,updated_at,created_at').order('month', { ascending: false }).order('created_at', { ascending: false }).limit(200);
+  if (error) return mkErr(el, error);
+  const reps = data || [];
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>Build a report</h2>
+      <div class="row">${wkOrgSel('wrOrg', S.mkClients[0]?.org_id, false)}<input type="month" id="wrMonth" value="${mkLastMonth()}"><button id="wrBuild">Build draft</button><span id="wrMsg" class="note"></span></div>
+      <p class="note">Drafts for every client are made by themselves on the 2nd of each month, and you get an email. Clients see a report only once you publish it.</p></div>
+    <div class="card scroll"><table><tr><th>Month</th><th>Client</th><th>Status</th><th>Emailed to</th><th>Last built</th></tr>
+      ${reps.map(r => `<tr class="click" data-r="${r.id}"><td>${mkMonth(r.month)}</td><td>${esc(wkName(r.org_id))}</td>
+        <td>${r.published_at ? `<span class="chip ok">Published ${mkDay(r.published_at)}</span>` : `<span class="chip warn">Draft</span>`}${r.summary ? '' : ' <span class="mu">no words yet</span>'}</td>
+        <td>${(r.sent_to || []).map(esc).join(', ') || '<span class="mu">–</span>'}</td><td>${mkWhen(r.updated_at || r.created_at)}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">No reports yet.</td></tr>'}
+    </table></div><div id="wrEd"></div>`;
+  $('#wrBuild').onclick = async () => {
+    const b = $('#wrBuild'); b.disabled = true; $('#wrMsg').textContent = 'Building…';
+    try { const r = await mkFn({ mode: 'build', org_id: $('#wrOrg').value, month: $('#wrMonth').value + '-01' }); location.hash = `#/work/reports/${r.id}`; if (repArg === r.id) wkReports(el, r.id); }
+    catch (e) { $('#wrMsg').textContent = e.message; b.disabled = false; }
+  };
+  el.querySelectorAll('[data-r]').forEach(tr => tr.onclick = () => { location.hash = `#/work/reports/${tr.dataset.r}`; });
+  if (repArg) wkReportEdit($('#wrEd'), reps.find(r => r.id === repArg));
+}
+
+async function wkReportEdit(box, r) {
+  if (!r) return;
+  const [{ data: full }, { data: ms }] = await Promise.all([
+    sb.from('mkt_reports').select('html').eq('id', r.id).single(),
+    sb.from('mkt_settings').select('report_to').eq('org_id', r.org_id).maybeSingle()]);
+  box.innerHTML = `<div class="card" style="margin-top:14px"><h2>${esc(wkName(r.org_id))}: ${mkMonth(r.month)}</h2>
+      <label>Our words at the top (what we did, what worked, what's next). Plain sentences; a blank line starts a new paragraph.
+        <textarea id="weSum" style="min-height:130px">${esc(r.summary || '')}</textarea></label>
+      <label>Email the report to (commas between addresses)<input id="weTo" value="${esc((ms?.report_to || []).join(', '))}" placeholder="owner@theirbusiness.com.au"></label>
+      <div class="row" style="margin-top:8px"><button id="weSave">Save and rebuild</button><button id="weTest" class="ghost">Send me a test</button>
+        <span class="sp"></span>${r.published_at && !r.sent_at ? '' : ''}<label class="row" style="gap:6px;margin:0"><input type="checkbox" id="weMail" checked style="width:auto">email it</label>
+        <button id="wePub" class="primary">${r.published_at ? 'Publish again' : 'Publish'}</button></div>
+      <div id="weMsg" class="note" style="margin-top:6px">${r.published_at ? `Published ${mkWhen(r.published_at)}${r.sent_to?.length ? `, emailed to ${r.sent_to.map(esc).join(', ')}` : ''}. Rebuilding changes what the client sees.` : 'Draft: the client can’t see it yet.'}</div>
+      <iframe id="weFrame" style="width:100%;height:1100px;border:1px solid var(--line);border-radius:8px;margin-top:12px;background:#fff"></iframe></div>`;
+  $('#weFrame').srcdoc = full?.html || '';
+  const msg = t => { $('#weMsg').textContent = t; };
+  const saveTo = async () => {
+    const to = $('#weTo').value.split(/[,;\s]+/).map(x => x.trim()).filter(x => /@/.test(x));
+    const { error } = await sb.from('mkt_settings').upsert({ org_id: r.org_id, report_to: to }, { onConflict: 'org_id' });
+    if (error) throw error; return to;
+  };
+  const rebuild = async () => {
+    if (r.published_at && !confirm('This report is already published. Rebuild it? The client will see the new version.')) return null;
+    const out = await mkFn({ mode: 'build', org_id: r.org_id, month: r.month, summary: $('#weSum').value, force: true });
+    $('#weFrame').srcdoc = out.html; return out;
+  };
+  $('#weSave').onclick = async () => { try { msg('Saving…'); await saveTo(); if (await rebuild()) msg('Saved and rebuilt.'); } catch (e) { msg(e.message); } };
+  $('#weTest').onclick = async () => { try { msg('Sending…'); await saveTo(); await rebuild(); const o = await mkFn({ mode: 'test', id: r.id }); msg(`Test sent to ${o.to.join(', ')}.`); } catch (e) { msg(e.message); } };
+  $('#wePub').onclick = async () => {
+    try {
+      const to = await saveTo(), mail = $('#weMail').checked;
+      if (!confirm(`Publish ${mkMonth(r.month)} for ${wkName(r.org_id)}?${mail && to.length ? `\nIt will be emailed to ${to.join(', ')}.` : '\nNo email will go out.'}`)) return;
+      msg('Publishing…');
+      if (!r.published_at || confirm('Rebuild with the latest figures before publishing?')) await mkFn({ mode: 'build', org_id: r.org_id, month: r.month, summary: $('#weSum').value, force: true });
+      const o = await mkFn({ mode: 'publish', id: r.id, email: mail });
+      msg(`Published${o.emailed?.length ? `, emailed to ${o.emailed.join(', ')}` : ''}${o.error ? `. Email failed: ${o.error}` : '.'}`);
+      setTimeout(() => workView('reports', r.id), 1200);
+    } catch (e) { msg(e.message); }
   };
 }
