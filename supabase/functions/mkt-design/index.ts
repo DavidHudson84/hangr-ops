@@ -1,6 +1,7 @@
 // Hangr Marketing design renderer's door into the database (hangr-workers design/render.py, worker key).
 //   {mode:'jobs', key}                          hands out up to 20 queued designs with their brand, plus a signed
-//                                               link to the design's photo if it has one
+//                                               link to the design's photo if it has one (and fields.photo2_url
+//                                               for an infographic's second, 'after' photo)
 //   {mode:'done', key, id, files:[{name,type,b64}]}  stores the PNG / PDF in the private marketing bucket at
 //                                               <org>/designs/<id>/<name> and marks the design done
 //   {mode:'done', key, id, error}               marks it failed with the reason
@@ -29,6 +30,12 @@ Deno.serve(async (req) => {
         if (p && typeof p === 'string' && p.startsWith(j.org_id + '/')) {
           const { data: s } = await sb.storage.from('marketing').createSignedUrl(p, 3600);
           j.photo_url = s?.signedUrl || null;
+        }
+        // infographics (before / after) carry a second photo: its signed link rides in the fields as photo2_url
+        const p2 = j.fields?.photo2;
+        if (p2 && typeof p2 === 'string' && p2.startsWith(j.org_id + '/')) {
+          const { data: s } = await sb.storage.from('marketing').createSignedUrl(p2, 3600);
+          j.fields.photo2_url = s?.signedUrl || '';
         }
       }
       return json({ jobs });

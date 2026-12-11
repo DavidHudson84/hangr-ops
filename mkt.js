@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['ideas', 'Blog ideas'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['onboard', 'New client'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['onboard', 'New client'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['infographics', 'Infographics'], ['social', 'Social'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, infographics: wkInfographics, social: wkSocial, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -506,14 +506,14 @@ async function wkBrandEdit(box, id) {
 const DS_STATUS = { draft: ['Draft', ''], queued: ['Waiting to render', 'warn'], rendering: ['Rendering', 'warn'], done: ['Files ready', 'ok'], failed: ['Render failed', 'bad'] };
 async function wkDesigns(el, dArg) {
   const [{ data, error }, { data: brands }] = await Promise.all([
-    sb.from('mkt_designs').select('id,org_id,brand_id,template,title,status,files,item_id,updated_at').order('updated_at', { ascending: false }).limit(300),
+    sb.from('mkt_designs').select('id,org_id,brand_id,template,title,status,files,item_id,updated_at').is('infographic_id', null).order('updated_at', { ascending: false }).limit(300),
     sb.from('mkt_brands').select('id,org_id,name').eq('active', true).order('name')]);
   if (error) return mkErr(el, error);
   S.mkBrands = brands || [];
   const T = HangrDesign.TEMPLATES, bn = id => (S.mkBrands.find(b => b.id === id) || {}).name || '–';
   el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>New design</h2>
       <div class="row"><select id="dsBrand">${S.mkBrands.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(wkName(b.org_id))})</option>`).join('')}</select>
-        <select id="dsTpl">${Object.entries(T).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select>
+        <select id="dsTpl">${Object.entries(T).filter(([, t]) => !t.infographic).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select>
         <input id="dsTitle" placeholder="Name, e.g. Winter doonas June"><button class="btn" id="dsNew">Start</button></div>
       <p class="note">Fill in the words and see it as you type. Print it straight away, or press Render files for a PNG and print-ready PDF (3 mm bleed), then send it to the client to approve.</p></div>
     <div class="card scroll"><table><tr><th>Design</th><th>Brand</th><th>Type</th><th>Status</th><th>Changed</th></tr>
