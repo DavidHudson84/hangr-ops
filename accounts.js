@@ -137,7 +137,7 @@ async function accountLinksView() {
       if (error) { alert(error.message); return false; }
       Object.assign(links.find(l => l.kind === tr.dataset.k && l.ext_id === tr.dataset.id), patch); return true;
     };
-    const val = tr => { const v = $('.lkSel', tr).value; return v === 'none' ? { status: 'none', contact_id: null } : v ? { status: 'confirmed', contact_id: v } : { status: 'suggested', contact_id: null, score: null }; };
+    const val = tr => { const v = $('.lkSel', tr).value; return v === 'none' ? { status: 'none', contact_id: null } : v ? { status: 'confirmed', contact_id: v } : { status: 'suggested', contact_id: null, score: 0 }; };
     app.querySelectorAll('.lkSel').forEach(e => e.onchange = async () => { const tr = e.closest('tr'); if (await save(tr, val(tr))) { toastMsg('Saved.'); draw(); counts(); } });
     app.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const tr = b.closest('tr'), v = val(tr);
       if (v.status === 'suggested') return alert('Pick the Xero account, or No Xero account.');

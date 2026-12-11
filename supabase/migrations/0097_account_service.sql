@@ -58,7 +58,7 @@ begin
   -- Our own stores are delivery stops, not customers.
   update account_links set status = 'none', contact_id = null, updated_at = now()
    where org_id = p_org and kind = 'stop' and status = 'suggested' and updated_by is null and ext_name ~* '\mstore$';
-  with cand as (
+  with cand as materialized (
     select a.contact_id, a.name, app.acct_norm(a.name) n from accounts a
      where a.org_id = p_org and exists (select 1 from fin_account_weekly f where f.org_id = p_org and f.contact_id = a.contact_id
                                           and f.week_end >= current_date - 730 and f.amount > 0)
@@ -68,7 +68,7 @@ begin
       select c.contact_id, greatest(similarity(app.acct_norm(l.ext_name), c.n),
                case when length(app.acct_norm(l.ext_name)) >= 5 and (c.n like '%' || app.acct_norm(l.ext_name) || '%' or app.acct_norm(l.ext_name) like '%' || c.n || '%') then 0.75 else 0 end) sc
       from cand c order by 2 desc limit 1) b
-    where l.org_id = p_org and l.status = 'suggested'
+    where l.org_id = p_org and l.status = 'suggested' and l.score is null   -- only rows never scored: new customers
   )
   update account_links l set contact_id = case when b.sc >= 0.5 then b.contact_id end, score = round(b.sc::numeric, 2), updated_at = now()
     from best b where l.kind = b.kind and l.ext_id = b.ext_id;
