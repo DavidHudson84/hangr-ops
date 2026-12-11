@@ -5,7 +5,7 @@
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['sites', 'Sites']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, sites: wkSites })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, sites: wkSites })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -415,5 +415,179 @@ async function wkReportEdit(box, r) {
       msg(`Published${o.emailed?.length ? `, emailed to ${o.emailed.join(', ')}` : ''}${o.error ? `. Email failed: ${o.error}` : '.'}`);
       setTimeout(() => workView('reports', r.id), 1200);
     } catch (e) { msg(e.message); }
+  };
+}
+
+/* ================= brand kits and designs (step 3) =================
+   Templates live in design/templates.js (HangrDesign), shared with the hangr-workers renderer. */
+const BR_COLOURS = [['primary', 'Main colour'], ['accent', 'Accent (offers, lines)'], ['ink', 'Text'], ['paper', 'Background']];
+const brLogoMax = 400 * 1024;
+const readDataUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+const dsFrame = (box, html, w, h, maxW) => {
+  const s = Math.min(1, maxW / w);
+  box.innerHTML = `<div style="width:${Math.round(w * s)}px;height:${Math.round(h * s)}px;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff">
+    <iframe style="width:${w}px;height:${h}px;border:0;transform:scale(${s});transform-origin:0 0"></iframe></div>`;
+  box.querySelector('iframe').srcdoc = html;
+};
+function dsPrint(html) {
+  const w = window.open('', '_blank'); if (!w) return alert('Allow pop-ups to print.');
+  w.document.write(html.replace('</body>', '<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body>')); w.document.close();
+}
+
+async function wkBrands(el, brandArg) {
+  const { data, error } = await sb.from('mkt_brands').select('id,org_id,name,colours,active,updated_at').order('name');
+  if (error) return mkErr(el, error);
+  const list = data || [];
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>Brand kits</h2>
+      <p class="note">One kit per brand. A client can have more than one (Master Dry Cleaners and Dr Drapes are both under MDC). Every design uses its brand's logos, colours and fonts.</p>
+      <div class="row">${wkOrgSel('bkOrg', S.mkClients[0]?.org_id, false)}<input id="bkName" placeholder="Brand name"><button id="bkAdd">Add brand</button></div></div>
+    <div class="card scroll"><table><tr><th>Brand</th><th>Client</th><th>Colours</th><th>Last changed</th></tr>
+      ${list.map(b => `<tr class="click" data-b="${b.id}"><td>${esc(b.name)}${b.active ? '' : ' <span class="mu">(not in use)</span>'}</td><td>${esc(wkName(b.org_id))}</td>
+        <td>${BR_COLOURS.map(([k]) => `<span title="${k}" style="display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid var(--line);background:${esc(b.colours?.[k] || '#fff')}"></span>`).join(' ')}</td><td>${mkWhen(b.updated_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">No brands yet.</td></tr>'}
+    </table></div><div id="bkEd"></div>`;
+  $('#bkAdd').onclick = async () => {
+    const name = $('#bkName').value.trim(); if (!name) return;
+    const { data: b, error: e } = await sb.from('mkt_brands').insert({ org_id: $('#bkOrg').value, name }).select('id').single();
+    if (e) return alert(e.message); location.hash = `#/work/brands/${b.id}`;
+  };
+  el.querySelectorAll('[data-b]').forEach(tr => tr.onclick = () => { location.hash = `#/work/brands/${tr.dataset.b}`; });
+  if (brandArg) wkBrandEdit($('#bkEd'), brandArg);
+}
+
+async function wkBrandEdit(box, id) {
+  const { data: b, error } = await sb.from('mkt_brands').select('*').eq('id', id).single();
+  if (error) return mkErr(box, error);
+  const c = Object.assign({ primary: '#16202E', accent: '#B0894F', ink: '#16202E', paper: '#FFFFFF' }, b.colours || {});
+  const fontSel = (fid, v) => `<select id="${fid}">${[...new Set([v, ...HangrDesign.FONTS])].map(f => `<option ${f === v ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`;
+  const logoBox = (k, label, bg) => `<div style="flex:1;min-width:220px"><b>${label}</b><div id="bl_${k}" style="height:90px;margin:6px 0;border:1px solid var(--line);border-radius:6px;background:${bg};display:flex;align-items:center;justify-content:center;padding:10px">${b[k] ? `<img src="${b[k]}" style="max-height:70px;max-width:100%">` : '<span class="mu">none</span>'}</div>
+    <input type="file" id="bf_${k}" accept="image/svg+xml,image/png"><button class="ghost" id="bx_${k}">Remove</button></div>`;
+  box.innerHTML = `<div class="card" style="margin-top:14px"><h2>${esc(b.name)} <span class="mu">${esc(wkName(b.org_id))}</span></h2>
+    <div class="row" style="align-items:flex-start;gap:24px"><div style="flex:1;min-width:320px">
+      <label>Brand name<input id="be_name" value="${esc(b.name)}"></label>
+      <div class="row" style="gap:12px">${logoBox('logo', 'Logo on light', '#fff')}${logoBox('logo_inverse', 'Logo on dark', c.primary)}</div>
+      <p class="note">SVG is best (sharp at any size). PNG with a see-through background works too. Up to 400 KB.</p>
+      <div class="row" style="gap:12px">${BR_COLOURS.map(([k, l]) => `<label style="flex:1;min-width:110px">${l}<input type="color" id="bc_${k}" value="${esc(c[k])}" style="height:38px"></label>`).join('')}</div>
+      <div class="row" style="gap:12px"><label style="flex:1">Heading font${fontSel('be_fh', b.font_head)}</label><label style="flex:1">Body font${fontSel('be_fb', b.font_body)}</label></div>
+      <label>Tagline<input id="be_tag" value="${esc(b.tagline || '')}"></label>
+      <label>How we sound (tone of voice)<textarea id="be_tone">${esc(b.tone || '')}</textarea></label>
+      <label>Photo rules<textarea id="be_photo">${esc(b.photo_rules || '')}</textarea></label>
+      <div class="row" style="gap:12px"><label style="flex:1">Phone<input id="be_phone" value="${esc(b.phone || '')}"></label><label style="flex:1">Website<input id="be_web" value="${esc(b.website || '')}"></label></div>
+      <div class="row" style="gap:12px"><label style="flex:1">Email<input id="be_email" value="${esc(b.email || '')}"></label><label style="flex:1">Google review link<input id="be_rev" value="${esc(b.review_url || '')}" placeholder="https://g.page/r/.../review"></label></div>
+      <label>Stores (one per line, shown on posters)<textarea id="be_stores">${esc((b.stores || []).map(s => s.name).join('\n'))}</textarea></label>
+      <label>Notes (Hangr only)<textarea id="be_notes">${esc(b.notes || '')}</textarea></label>
+      <label class="row" style="gap:6px"><input type="checkbox" id="be_active" ${b.active ? 'checked' : ''} style="width:auto">In use</label>
+      <div class="row"><button id="beSave" class="primary">Save</button><button id="bePrint" class="ghost">Print the brand kit</button><span id="beMsg" class="note"></span></div>
+    </div><div style="flex:0 0 auto"><b>Brand kit page</b><div id="beKit" style="margin-top:6px"></div></div></div></div>`;
+  const cur = () => ({ ...b, name: $('#be_name').value.trim() || b.name, colours: Object.fromEntries(BR_COLOURS.map(([k]) => [k, $('#bc_' + k).value])),
+    font_head: $('#be_fh').value, font_body: $('#be_fb').value, tagline: $('#be_tag').value.trim() || null, tone: $('#be_tone').value.trim() || null,
+    photo_rules: $('#be_photo').value.trim() || null, phone: $('#be_phone').value.trim() || null, website: $('#be_web').value.trim() || null,
+    email: $('#be_email').value.trim() || null, review_url: $('#be_rev').value.trim() || null, notes: $('#be_notes').value.trim() || null,
+    stores: $('#be_stores').value.split('\n').map(s => s.trim()).filter(Boolean).map(name => ({ name })), active: $('#be_active').checked });
+  const kit = () => { const k = HangrDesign.pixelSize('poster-a4'); dsFrame($('#beKit'), HangrDesign.brandKit(cur()), k.w, k.h, 420); };
+  kit();
+  box.querySelectorAll('input,textarea,select').forEach(i => { if (i.type !== 'file') i.addEventListener('change', kit); });
+  ['logo', 'logo_inverse'].forEach(k => {
+    $('#bf_' + k).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > brLogoMax) return alert('That logo is over 400 KB. Use an SVG or a smaller PNG.');
+      b[k] = await readDataUrl(f); $('#bl_' + k).innerHTML = `<img src="${b[k]}" style="max-height:70px;max-width:100%">`; kit();
+    };
+    $('#bx_' + k).onclick = () => { b[k] = null; $('#bl_' + k).innerHTML = '<span class="mu">none</span>'; kit(); };
+  });
+  $('#bePrint').onclick = () => dsPrint(HangrDesign.brandKit(cur()));
+  $('#beSave').onclick = async () => {
+    const v = cur(); delete v.id; delete v.org_id; delete v.created_at; v.updated_at = new Date().toISOString();
+    $('#beMsg').textContent = 'Saving…';
+    const { error: e } = await sb.from('mkt_brands').update(v).eq('id', b.id);
+    $('#beMsg').textContent = e ? e.message : 'Saved.';
+  };
+}
+
+const DS_STATUS = { draft: ['Draft', ''], queued: ['Waiting to render', 'warn'], rendering: ['Rendering', 'warn'], done: ['Files ready', 'ok'], failed: ['Render failed', 'bad'] };
+async function wkDesigns(el, dArg) {
+  const [{ data, error }, { data: brands }] = await Promise.all([
+    sb.from('mkt_designs').select('id,org_id,brand_id,template,title,status,files,item_id,updated_at').order('updated_at', { ascending: false }).limit(300),
+    sb.from('mkt_brands').select('id,org_id,name').eq('active', true).order('name')]);
+  if (error) return mkErr(el, error);
+  S.mkBrands = brands || [];
+  const T = HangrDesign.TEMPLATES, bn = id => (S.mkBrands.find(b => b.id === id) || {}).name || '–';
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>New design</h2>
+      <div class="row"><select id="dsBrand">${S.mkBrands.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(wkName(b.org_id))})</option>`).join('')}</select>
+        <select id="dsTpl">${Object.entries(T).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select>
+        <input id="dsTitle" placeholder="Name, e.g. Winter doonas June"><button id="dsNew">Start</button></div>
+      <p class="note">Fill in the words and see it as you type. Print it straight away, or press Render files for a PNG and print-ready PDF (3 mm bleed), then send it to the client to approve.</p></div>
+    <div class="card scroll"><table><tr><th>Design</th><th>Brand</th><th>Type</th><th>Status</th><th>Changed</th></tr>
+      ${(data || []).map(d => { const [t, c] = DS_STATUS[d.status] || [d.status, '']; return `<tr class="click" data-d="${d.id}"><td>${esc(d.title || 'Untitled')}</td><td>${esc(bn(d.brand_id))}</td><td>${esc(T[d.template]?.name || d.template)}</td>
+        <td><span class="chip ${c}">${t}</span>${d.item_id ? ' <span class="chip brass">sent to client</span>' : ''}</td><td>${mkWhen(d.updated_at)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="mu">No designs yet.</td></tr>'}
+    </table></div><div id="dsEd"></div>`;
+  $('#dsNew').onclick = async () => {
+    const br = S.mkBrands.find(b => b.id === $('#dsBrand').value); if (!br) return alert('Add a brand kit first.');
+    const tpl = $('#dsTpl').value;
+    const { data: d, error: e } = await sb.from('mkt_designs').insert({ org_id: br.org_id, brand_id: br.id, template: tpl, title: $('#dsTitle').value.trim() || T[tpl].name, fields: HangrDesign.defaults(tpl) }).select('id').single();
+    if (e) return alert(e.message); location.hash = `#/work/designs/${d.id}`;
+  };
+  el.querySelectorAll('[data-d]').forEach(tr => tr.onclick = () => { location.hash = `#/work/designs/${tr.dataset.d}`; });
+  if (dArg) wkDesignEdit($('#dsEd'), dArg);
+}
+
+async function wkDesignEdit(box, id) {
+  const { data: d, error } = await sb.from('mkt_designs').select('*').eq('id', id).single();
+  if (error) return mkErr(box, error);
+  const { data: brand, error: be } = await sb.from('mkt_brands').select('*').eq('id', d.brand_id).single();
+  if (be) return mkErr(box, be);
+  const t = HangrDesign.TEMPLATES[d.template], f = Object.assign(HangrDesign.defaults(d.template), d.fields || {});
+  const urls = await mkUrls([f.photo, ...(d.files || []).map(x => x.path)]);
+  let photoUrl = f.photo ? urls[f.photo] : null;
+  const input = ([k, label, type, def]) => type === 'textarea' ? `<label>${esc(label)}<textarea id="df_${k}" style="min-height:${k === 'prices' ? 220 : 70}px">${esc(f[k] ?? '')}</textarea></label>`
+    : type === 'select' ? `<label>${esc(label)}<select id="df_${k}">${def.map(o => `<option ${o === f[k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`
+    : type === 'photo' ? `<label>${esc(label)}<input type="file" id="df_photo_file" accept="image/*"></label><div class="row"><span id="df_photo_name" class="note">${f.photo ? esc(f.photo.split('/').pop()) : 'No photo'}</span><button class="ghost" id="df_photo_x">Remove photo</button></div>`
+    : `<label>${esc(label)}<input id="df_${k}" value="${esc(f[k] ?? '')}"></label>`;
+  const [st, sc] = DS_STATUS[d.status] || [d.status, ''];
+  box.innerHTML = `<div class="card" style="margin-top:14px"><h2>${esc(d.title || 'Untitled')} <span class="mu">${esc(brand.name)} · ${esc(t.name)}</span></h2>
+    <div class="row" style="align-items:flex-start;gap:24px"><div style="flex:1;min-width:300px">
+      <label>Name<input id="df__title" value="${esc(d.title || '')}"></label>${t.fields.map(input).join('')}
+      <div class="row" style="margin-top:8px"><button id="dsSave">Save</button><button id="dsPrint" class="ghost">Print / save PDF now</button>
+        <button id="dsRender" class="primary">Render files</button><button id="dsDel" class="ghost">Delete</button></div>
+      <div id="dsMsg" class="note" style="margin-top:6px"><span class="chip ${sc}">${st}</span> ${d.status === 'failed' ? esc(d.error || '') : d.status === 'queued' || d.status === 'rendering' ? 'The renderer runs every two hours in working hours; it also runs when started from GitHub.' : ''}</div>
+      ${(d.files || []).length ? `<div style="margin-top:10px"><b>Files</b>${mkFiles(d.files, urls)}</div>
+        <div class="row" style="margin-top:8px">${d.item_id ? '<span class="chip brass">Sent to the client to approve</span>' : `<button id="dsSend" class="primary">Send to client to approve</button>`}</div>` : ''}
+    </div><div style="flex:0 0 auto"><div id="dsPrev"></div></div></div></div>`;
+  const cur = () => { const o = { ...f }; t.fields.forEach(([k, , type]) => { if (type !== 'photo') o[k] = $('#df_' + k).value; }); return o; };
+  const px = HangrDesign.pixelSize(d.template);
+  const prev = () => dsFrame($('#dsPrev'), HangrDesign.render(d.template, brand, cur(), { photoUrl }), px.w, px.h, 460);
+  prev();
+  let tm; box.querySelectorAll('input,textarea,select').forEach(i => i.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(prev, 350); }));
+  const pf = $('#df_photo_file');
+  if (pf) {
+    pf.onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      $('#df_photo_name').textContent = 'Uploading…';
+      try { const [up] = await mkUpload(d.org_id, 'design-photos', [file]); f.photo = up.path; photoUrl = (await mkUrls([up.path]))[up.path]; $('#df_photo_name').textContent = file.name; prev(); }
+      catch (err) { $('#df_photo_name').textContent = err.message; }
+    };
+    $('#df_photo_x').onclick = () => { f.photo = ''; photoUrl = null; $('#df_photo_name').textContent = 'No photo'; prev(); };
+  }
+  const save = async (extra = {}) => {
+    const { error: e } = await sb.from('mkt_designs').update({ title: $('#df__title').value.trim() || null, fields: cur(), updated_at: new Date().toISOString(), ...extra }).eq('id', d.id);
+    if (e) throw e;
+  };
+  const msg = s => { $('#dsMsg').textContent = s; };
+  $('#dsSave').onclick = async () => { try { await save(); msg('Saved.'); } catch (e) { msg(e.message); } };
+  $('#dsPrint').onclick = () => dsPrint(HangrDesign.render(d.template, brand, cur(), { photoUrl }));
+  $('#dsRender').onclick = async () => {
+    try { await save({ status: 'queued', queued_at: new Date().toISOString(), error: null, item_id: null }); msg('Queued. Files appear here once the renderer has run (every two hours in working hours).'); }
+    catch (e) { msg(e.message); }
+  };
+  $('#dsDel').onclick = async () => { if (!confirm('Delete this design?')) return; const { error: e } = await sb.from('mkt_designs').delete().eq('id', d.id); if (e) return msg(e.message); location.hash = '#/work/designs'; };
+  const send = $('#dsSend');
+  if (send) send.onclick = async () => {
+    const c = cur(), due = prompt('When should it go out? (e.g. 2027-01-15, or leave blank)', '');
+    const kind = t.kind === 'post' ? 'post' : 'signage';
+    const body = [c.headline, c.offer, c.body, c.dates, c.fineprint].filter(Boolean).join('\n');
+    const { data: it, error: e } = await sb.from('mkt_items').insert({ org_id: d.org_id, kind, title: d.title || t.name, body, media: (d.files || []).filter(x => x.type === 'image/png' || x.type === 'application/pdf'),
+      due_at: due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(due + 'T09:00:00+11:00').toISOString() : null, status: 'awaiting' }).select('id').single();
+    if (e) return msg(e.message);
+    await sb.from('mkt_designs').update({ item_id: it.id }).eq('id', d.id);
+    msg('Sent. It is in the client\'s To approve list and in Workroom › Approvals.'); send.remove();
   };
 }
