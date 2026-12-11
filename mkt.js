@@ -4,8 +4,8 @@
    (#/work/...): clients, approvals, photos and news, SEO, sites. Who sees what comes from mkt_me() and the
    database policies (org_modules 'marketing'; marketing_staff or platform owner for the workroom). */
 
-const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['enquiries', 'Website enquiries']];
-const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['canva', 'Canva'], ['sites', 'Sites']];
+const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['ideas', 'Blog ideas'], ['enquiries', 'Website enquiries']];
+const WK_TABS = [['clients', 'Clients'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['social', 'Social'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -51,7 +51,7 @@ async function hmView(sub = 'approvals') {
   if (!HM_TABS.some(t => t[0] === sub)) sub = 'approvals';
   app.innerHTML = `${pageHead('Hangr Marketing', HM_TABS.find(t => t[0] === sub)[1])}<div id="hm"></div>`;
   const el = $('#hm');
-  return ({ approvals: hmApprovals, report: hmReport, send: hmSend, enquiries: hmEnquiries })[sub](el);
+  return ({ approvals: hmApprovals, report: hmReport, send: hmSend, ideas: hmIdeas, enquiries: hmEnquiries })[sub](el);
 }
 
 async function hmApprovals(el) {
@@ -186,7 +186,7 @@ async function workView(sub = 'clients', arg) {
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, canva: wkCanva, sites: wkSites })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, social: wkSocial, blog: wkBlog, canva: wkCanva, sites: wkSites })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
