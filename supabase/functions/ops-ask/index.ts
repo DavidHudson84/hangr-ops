@@ -71,7 +71,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "labour",
-    description: "Labour hours and cost (wages + super, no WorkCover) by week, month or total, split by section (plant work streams, stores, delivery, office) or store. Admins and view-only logins only. Store co-ordinators get their own store's counter labour instead.",
+    description: "Labour hours and cost (wages + super, no WorkCover) by week, month or total, split by section (plant work streams, stores, delivery, office) or store. Store labour by section includes Seddon's repairers (section alterations), so for store wage % use store_wage instead. Admins and view-only logins only. Store co-ordinators get their own store's counter labour instead.",
     input_schema: {
       type: "object",
       properties: {
@@ -80,6 +80,18 @@ const TOOLS: Anthropic.Tool[] = [
         by: { type: "string", enum: ["section", "store", "none"] },
       },
       required: ["from", "to", "period", "by"],
+    },
+  },
+  {
+    name: "store_wage",
+    description: "Store counter wage % worked out exactly as the Labour > Stores screen does: each store's labour (repairers at Seddon left out, they are on the Repairs tab) against its retail sales ex GST (shoe repairs left out; Route's sales count with Albert Park). Use this for any store wage % question. Target is 25%. Admins and view-only only; store co-ordinators use labour instead.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: dateProp("First week ending"), to: dateProp("Last week ending"),
+        period: { type: "string", enum: ["week", "month", "total"] },
+      },
+      required: ["from", "to", "period"],
     },
   },
   {
@@ -162,6 +174,9 @@ async function runTool(sb: SupabaseClient, org: string, me: Me, name: string, in
       }
       return trim(await rpc("ask_labour", { p_org: org, p_from: input.from, p_to: input.to, p_period: input.period, p_by: input.by }));
     }
+    case "store_wage":
+      if (me.role === "store_manager") return runTool(sb, org, me, "labour", input);
+      return trim(await rpc("ask_store_wage", { p_org: org, p_from: input.from, p_to: input.to, p_period: input.period }));
     case "roster_plan":
       return trim(await rpc("roster_plan", { p_org: org, p_week: input.week_end }));
     case "customers":
@@ -209,6 +224,7 @@ How to answer:
 - Look the figures up; never guess or invent a number. If the data isn't loaded or this login can't see it, say so plainly.
 - Answer first, in a sentence or two, then the supporting figures. Use a small table when comparing several numbers. Keep it short.
 - Australian spelling and dollars. Say whether a figure is GST inclusive or ex GST. POS sales are GST inclusive; Xero and labour ratios are ex GST (divide POS sales by 1.1 before working out a wage %).
+- For a store's wage %, use store_wage so the figure matches the Labour > Stores screen. Don't build your own from labour and sales.
 - Where it helps the decision, frame things in margin, labour cost as a % of sales, and the 12-week trend rather than sales alone.
 - Say which weeks or dates the figures cover, and flag weeks still estimated or not yet loaded.
 - You can name customers and accounts. You never have phone numbers, emails or addresses; if asked, say they are on the customer's screen in Ops or in My Clean POS.

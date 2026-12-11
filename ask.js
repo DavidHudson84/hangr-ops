@@ -69,7 +69,7 @@ async function askView() {
       <button class="btn" id="askGo" data-ro="1">Ask</button>
     </div>
     <div class="askex">${ex.map(q => `<button class="chip askx" data-ro="1">${esc(q)}</button>`).join('')}</div>
-    <p class="note" style="margin:10px 0 0">This month: US$${me.spent_usd.toFixed(2)} of US$${me.cap_usd} used (${pct}%). <button class="lnk" id="askNew" data-ro="1">Start a new conversation</button></p>
+    <p class="note" style="margin:10px 0 0">This month: <span id="askSpend">US$${me.spent_usd.toFixed(2)} of US$${me.cap_usd} used</span>. <button class="lnk" id="askNew" data-ro="1">Start a new conversation</button></p>
   </div>
   <div class="card"><h2>Your past questions</h2>${askList(mine, false)}</div>
   ${isAdm ? `<div class="card"><h2>Everyone else's questions <small>admins only</small></h2>${askList(others, true)}</div>` : ''}`;
@@ -108,7 +108,7 @@ async function askSend(q) {
       let msg = error.message;
       try { const b = await error.context.json(); msg = b.error || msg; } catch { }
       turn.a = msg; turn.err = true;
-    } else turn.a = data.answer;
+    } else { turn.a = data.answer; const sp = $('#askSpend'); if (sp && data.spent_usd != null) sp.textContent = `US$${(+data.spent_usd).toFixed(2)} of US$${data.cap_usd} used`; }
   } catch (e) { turn.a = 'Ask Hangr couldn\'t answer just now. Try again in a minute.'; turn.err = true; }
   ASK.busy = false; const b = $('#askGo'); if (b) b.disabled = false;
   askDraw(); $('#askQ')?.focus();
