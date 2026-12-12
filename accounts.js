@@ -56,7 +56,7 @@ async function accountsView(filter = 'commercial') {
   const crm = Object.fromEntries(((crmRes.data || {}).rows || []).map(v => [v.contact_id, v]));
   const crmTot = crmRes.data || {};
   all.forEach(r => { r.svc = svc[r.contact_id] || null; r.crm = crm[r.contact_id] || null; });
-  const owners = [...new Set(['Jess', 'Peri', 'Baburam', 'David', ...all.map(r => r.owner).filter(Boolean)])];
+  const owners = await crmOwners(all.map(r => r.owner));
   const st = { stream: filter, owner: '', status: '', q: '' };
   const render = () => {
     let rows = all.filter(r => (st.stream === 'all' || r.stream === st.stream) && (!st.owner || (st.owner === '(none)' ? !r.owner : r.owner === st.owner))
@@ -116,7 +116,7 @@ async function accountsView(filter = 'commercial') {
 /* ---------- Link SameDay customers to Xero accounts (step 6c) ----------
    account_links_refresh adds any SameDay delivery customer or linen count account not yet listed and suggests the
    Xero account with the closest name. An admin confirms, changes, or marks "No Xero account" (stores, ended).
-   Several SameDay customers can share one account (e.g. police stations billed separately, hotel groups). */
+   Several SameDay customers can share one account (e.g. several sites billed separately, hotel groups). */
 async function accountLinksView() {
   app.innerHTML = '<p class="note">Matching SameDay customers…</p>';
   const ref = await sb.rpc('account_links_refresh', { p_org: S.org.id });
@@ -145,7 +145,7 @@ async function accountLinksView() {
         <td>${l.status === 'suggested' ? `<button class="btn sm" data-ok>Confirm</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="note">Nothing here.</td></tr>'}
     </table></div>
     ${tab === 'suggested' && strong.length ? `<div class="row" style="margin-top:10px"><button class="btn ghost" id="lkStrong">Confirm the ${strong.length} close matches (75%+)</button><span class="note">Check the list first: a close name isn't always the same business.</span></div>` : ''}
-    <p class="note">Pick the Xero account each SameDay customer is billed under. Several can share one (each police station, each Kempe site). Confirmed links show visits and linen pieces next to the account's sales on Account health. New SameDay customers appear here as To check.</p></div>`;
+    <p class="note">Pick the Xero account each SameDay customer is billed under. Several can share one (several sites of one customer, each billed separately). Confirmed links show visits and linen pieces next to the account's sales on Account health. New SameDay customers appear here as To check.</p></div>`;
     const save = async (tr, patch) => {
       const { error } = await sb.from('account_links').update({ ...patch, updated_by: S.user.id, updated_at: new Date().toISOString() }).eq('kind', tr.dataset.k).eq('ext_id', tr.dataset.id);
       if (error) { alert(error.message); return false; }

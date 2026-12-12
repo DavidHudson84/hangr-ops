@@ -41,6 +41,8 @@ async function lbData() {
 const lastSunday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 7) % 7 || 7)); return iso(d); };
 
 async function labourView(tab = 'plant', arg, arg2) {
+  // a tab this business doesn't have (e.g. Dr Drapes in the demo) opens Plant, heading and figures alike
+  if (!['role', 'week', 'store'].includes(tab) && !LB_TABS.some(t => t[0] === tab)) tab = 'plant';
   app.innerHTML = `
   <div class="row ph"><h1 class="pt"><small>Labour</small>${esc(tab === 'role' ? 'Role card' : tab === 'week' ? 'Week detail' : tab === 'store' ? 'Store week by week' : (LB_TABS.find(t => t[0] === tab) || LB_TABS[0])[1])}</h1><span class="sp"></span>
     <span class="note">Employment Hero, pulled daily at 6:15am. Cost = wages + super. WorkCover not included.</span></div>

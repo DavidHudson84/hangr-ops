@@ -355,7 +355,8 @@ async function mkFn(body) {
   return data;
 }
 const mkMonth = m => new Date(m + 'T00:00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
-function mkLastMonth() { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Melbourne' })); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); }
+// last calendar month in Melbourne time: read today's Melbourne year and month as text, never through UTC
+function mkLastMonth() { const [y, m] = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }).split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; }
 
 async function wkReports(el, repArg) {
   const { data, error } = await sb.from('mkt_reports').select('id,org_id,month,title,summary,published_at,sent_at,sent_to,updated_at,created_at').order('month', { ascending: false }).order('created_at', { ascending: false }).limit(200);

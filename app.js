@@ -524,7 +524,8 @@ function roLock(root) {
     if (el.tagName === 'BUTTON' && !RO_BTN.test(el.textContent)) return;
     el.disabled = true; if (el.isContentEditable) el.contentEditable = 'false'; el.title = 'Read-only access';
   });
-  root.querySelectorAll('select:not([data-ro])').forEach(el => { el.dataset.ro = 1; if (el.closest('table')) { el.disabled = true; el.title = 'Read-only access'; } });
+  // selects in tables change a row; a select whose first option is "+ add …" (roster builder, People) adds one
+  root.querySelectorAll('select:not([data-ro])').forEach(el => { el.dataset.ro = 1; if (el.closest('table') || /^\s*\+\s*add\b/i.test(el.options[0]?.text || '')) { el.disabled = true; el.title = 'Read-only access'; } });
 }
 new MutationObserver(() => { cancelAnimationFrame(tidyQ); tidyQ = requestAnimationFrame(() => { tidyTables(app); roLock(app); }); }).observe(app, { childList: true, subtree: true });
 
@@ -1317,7 +1318,7 @@ async function peopleCard(el, note = '') {
     </table></div>
     <h3 style="margin-top:14px">Invite someone</h3>
     <div class="inv-form">
-      <label>Full name<input id="iName" placeholder="e.g. Sam Musgrave" autocomplete="off"></label>
+      <label>Full name<input id="iName" placeholder="e.g. Alex Citizen" autocomplete="off"></label>
       <label>Email address<input id="iEmail" type="email" placeholder="name@business.com.au" autocomplete="off"></label>
       <label>Access<select id="iRole"><option value="store_manager">Store co-ordinator (their store, can add the weekly note)</option><option value="va">Uploads only (VA)</option><option value="viewer">Group manager / director (view only): sees everything, can't upload or change anything (also for an accountant)</option><option value="org_admin">Admin (everything)</option>${isMktClient() ? '<option value="marketing">Marketing contact: sees only the Hangr Marketing pages (approvals, report, photos, enquiries)</option><option value="accounts">Account manager (Accounts and the account CRM; no wages, labour or retail customers)</option>' : ''}</select></label>
       <label id="iStoreL">Store<select id="iStore">${S.stores.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>

@@ -3,12 +3,30 @@
    contacts, agreed terms, the linked SameDay customers and one timeline (notes, problems, SameDay driver reports,
    weekly visits, weekly invoicing). #/accounts/work lists open problems and follow-ups due across accounts, and
    #/accounts/drivers the SameDay driver reports to review (mark seen, or make a problem in one click).
-   Admins, view-only logins and the Account manager role (Jess, Peri). Data in crm_* tables, RLS by org. */
+   Admins, view-only logins and the Account manager role. Data in crm_* tables, RLS by org. */
 
 const PTYPE = { missing: 'Missing item', damage: 'Damage', missed_pickup: 'Missed pickup', late: 'Late', quality: 'Quality', billing: 'Billing', other: 'Other' };
 const DREASON = { nobody_home: 'Nobody home', nothing_ready: 'Nothing ready', other: 'Something else', missing: 'Missing item', damage: 'Damage', complaint: 'Customer complaint', access: "Couldn't get in" };
 const NKIND = { note: 'Note', call: 'Call', email: 'Email', visit: 'Visit', meeting: 'Meeting' };
-const crmOwners = (extra = []) => [...new Set(['Jess', 'Peri', 'Baburam', 'David', 'Nicole', ...extra.filter(Boolean)])];
+/* Owner names come from the business's own data, never from code: first names of its office people (Admin > People;
+   admins and view-only logins can read them) plus every owner already used on an account, problem or follow-up
+   (which Account manager logins can read). Loaded once per business per page load. */
+async function crmOwnerNames() {
+  const O = S.org.id;
+  if (S._crmOwners?.org === O) return S._crmOwners.names;
+  const col = (t) => sb.from(t).select('owner').eq('org_id', O).not('owner', 'is', null).limit(5000);
+  const res = await Promise.all([sb.from('people').select('full_name,kind,active,switched_off_at').eq('org_id', O).eq('kind', 'office'),
+    col('accounts'), col('crm_problems'), col('crm_followups')]);
+  const first = n => String(n || '').trim().split(/\s+/)[0];
+  const people = (res[0].data || []).filter(p => p.active !== false && !p.switched_off_at).map(p => first(p.full_name));
+  const used = res.slice(1).flatMap(r => (r.data || []).map(x => String(x.owner || '').trim()));
+  // an owner already in use as a short name (Jess) stands for the person (Jessica), so the list doesn't show both
+  const pf = people.filter(n => !used.some(u => u && u !== n && n.toLowerCase().startsWith(u.toLowerCase())));
+  const names = [...new Set([...pf, ...used].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  S._crmOwners = { org: O, names };
+  return names;
+}
+const crmOwners = async (extra = []) => [...new Set([...(await crmOwnerNames()), ...extra.filter(Boolean)])];
 const isoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' });
 const addDaysIso = (n) => { const d = new Date(isoToday() + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
 const fmtTs = ts => ts ? new Date(ts).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Melbourne' }) : '';
@@ -31,7 +49,7 @@ async function crmAccountView(cid) {
   const { data: acct } = await sb.from('accounts').select('*').eq('org_id', O).eq('contact_id', cid).maybeSingle();
   const name = acct?.name || rows[0]?.name || 'Account';
   const svc = ((sv.data || {}).rows || []).find(v => v.contact_id === cid);
-  const owners = crmOwners([acct?.owner]);
+  const owners = await crmOwners([acct?.owner]);
   const probs = pr.data, notes = nt.data, fups = fu.data, contacts = ct.data, terms = tm.data || {}, links = lk.data, tline = tl.data;
   const open = probs.filter(p => p.status === 'open').sort((a, b) => (a.due_date || '9') < (b.due_date || '9') ? -1 : 1), done = probs.filter(p => p.status !== 'open');
   const sum = k => rows.reduce((a, r) => a + (+r[k] || 0), 0);
@@ -148,7 +166,8 @@ async function crmWorkView() {
   for (const r of [pr, fu, ac]) if (r.error) throw r.error;
   const nm = Object.fromEntries(ac.data.map(a => [a.contact_id, a.name]));
   const me = (memFor(O).find(m => m.full_name)?.full_name || '').split(' ')[0];
-  let who = crmOwners().includes(me) ? me : '';
+  const wkOwners = await crmOwners(pr.data.map(p => p.owner).concat(fu.data.map(f => f.owner)));
+  let who = wkOwners.includes(me) ? me : '';
   const draw = () => {
     const P = pr.data.filter(p => !who || p.owner === who), F = fu.data.filter(f => !who || f.owner === who);
     $('#wkBody').innerHTML = `<div class="card"><h2>Open problems <small>${P.length}</small></h2><table><tr><th style="text-align:left">Account</th><th style="text-align:left">Problem</th><th>Type</th><th>Owner</th><th>Fix by</th><th>Logged</th></tr>
@@ -159,7 +178,7 @@ async function crmWorkView() {
       if (error) return crmFail(error); fu.data = fu.data.filter(f => f.id !== b.dataset.fdone); draw(); });
   };
   app.innerHTML = `<div class="row ph"><h1 class="pt"><small><a href="#/accounts">Accounts</a></small>To do</h1><span class="sp"></span>
-    <select id="wkWho"><option value="">Everyone</option>${crmOwners(pr.data.map(p => p.owner).concat(fu.data.map(f => f.owner))).map(o => `<option ${o === who ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+    <select id="wkWho"><option value="">Everyone</option>${wkOwners.map(o => `<option ${o === who ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
     <a class="btn ghost" href="#/accounts/drivers">Driver reports</a></div><div id="wkBody"></div>`;
   $('#wkWho').onchange = e => { who = e.target.value; draw(); };
   draw();
