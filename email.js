@@ -77,6 +77,7 @@ function emEdit(el, c, brands, set) {
       <div><label>Tiers</label>${['VIP', 'Regular', 'Casual', 'Lapsed'].map(t => `<label style="display:inline-block;margin-right:8px;color:var(--ink)"><input type="checkbox" class="emTi" value="${t}" ${(f.tiers || []).includes(t) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
       <div class="row"><div><label>Last order within (days)</label><input id="emMax" type="number" value="${f.max_days ?? 365}" style="width:90px"></div>
         <div><label>Has used</label><select id="emUse"><option value="">any service</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}" ${(f.uses || [])[0] === g ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div><label>Wedding gowns</label><select id="emWed"><option value="">everyone</option><option value="exclude" ${f.wedding === 'exclude' ? 'selected' : ''}>leave out WeddingDay customers</option><option value="only" ${f.wedding === 'only' ? 'selected' : ''}>only WeddingDay customers</option></select></div>
         <div><label>At most</label><input id="emLim" type="number" value="${f.limit ?? ''}" placeholder="no limit" style="width:100px"></div>
         <div><label>Goes out</label><input id="emStart" type="date" value="${EM.starts_on || ''}"><div class="note">blank = as soon as approved; a date = 10am that day</div></div></div>
       <label style="color:var(--ink)"><input type="checkbox" id="emSign" ${EM.include_signups ? 'checked' : ''}> Also send to people who signed up for emails but haven't ordered yet</label>
@@ -93,7 +94,7 @@ function emEdit(el, c, brands, set) {
     EM.reply_to = $('#emReply').value.trim(); EM.subject = $('#emSubj').value; EM.preheader = $('#emPre').value; EM.starts_on = $('#emStart').value || null;
     EM.include_signups = $('#emSign').checked;
     EM.filters = { stores: [...box.querySelectorAll('.emSt:checked')].map(x => x.value), tiers: [...box.querySelectorAll('.emTi:checked')].map(x => x.value),
-      max_days: +$('#emMax').value || 365, ...($('#emLim').value ? { limit: +$('#emLim').value } : {}), ...($('#emUse').value ? { uses: [$('#emUse').value], service_days: 365 } : {}) };
+      max_days: +$('#emMax').value || 365, ...($('#emLim').value ? { limit: +$('#emLim').value } : {}), ...($('#emUse').value ? { uses: [$('#emUse').value], service_days: 365 } : {}), ...($('#emWed').value ? { wedding: $('#emWed').value } : {}) };
     return EM; };
   const msg = h => $('#emMsg').innerHTML = h;
   const drawBlocks = () => {
