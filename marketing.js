@@ -320,7 +320,10 @@ async function mkTemplates(el) {
 /* ---------- sending settings ---------- */
 async function mkSettings(el) {
   const s = S.sms || {};
-  el.innerHTML = `<div class="card"><h2>Sending</h2>
+  const credits = s.provider === 'mobilemessage'
+    ? `<p class="note" style="margin-top:0">Texts go through Mobile Message${s.provider_balance != null ? `: <b>${Number(s.provider_balance).toLocaleString('en-AU')} credits left</b> (one credit per SMS part${s.provider_balance_at ? `, checked ${new Date(s.provider_balance_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''})` : ''}. Sending stops when credits run out; texts wait in the queue until more are bought.</p>`
+    : `<p class="note" style="margin-top:0">Texts go through Twilio.</p>`;
+  el.innerHTML = `<div class="card"><h2>Sending</h2>${credits}
     <label>Mode</label><select id="sMode"><option value="off">Off: nothing leaves</option><option value="test">Test: only to the test number</option><option value="live">Live: send to customers</option></select>
     <label>Test number</label><input id="sTest" value="${esc(s.test_mobile || '')}">
     <label>Sender shown on the phone</label><input id="sSender" value="${esc(s.sender_id || '')}"> <span class="note">A name like MasterDC can't receive replies, so STOP replies can't come back. Leave blank to send from ${esc(s.from_number || 'the number')} instead, which can.</span>

@@ -30,6 +30,14 @@ Owner David Hudson, not a coder. Australian spelling. Plan: AIOS `plans/2026-11-
   `queued` rows through Twilio only when `sms_settings.mode` is `test` (test_mobile only) or `live`, inside
   quiet hours, never Sunday. Needs Edge Function secrets TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
   `sms-inbound` is the Twilio reply webhook (STOP/START, signature checked).
+  **Mobile Message (16 Dec 2026, migration 0116):** `sms_settings.provider` = `twilio` (default) or `mobilemessage`
+  (secrets MOBILEMESSAGE_USERNAME / MOBILEMESSAGE_PASSWORD; Idempotency-Key = sms_sends.id; Unicode on; cost =
+  cost_per_sms x credits used; a 'blocked' result goes on our opt-out list; out of credits re-queues and stops the run;
+  balance refreshed into `provider_balance`, shown on Marketing settings). `sms-inbound` also takes Mobile Message JSON
+  webhooks (inbound, unsubscribe, delivery receipts -> `delivered`), signed with MOBILEMESSAGE_WEBHOOK_SECRET; unsigned
+  posts get 403. `old_numbers` keeps former from_numbers so replies to old Twilio texts still reach the Replies page.
+  Switch: set the secrets, then `update sms_settings set provider='mobilemessage', old_numbers=array['+61468099692'],
+  from_number='<MM dedicated number, +614...>', cost_per_sms=0.016`. Roll back by setting provider back to `twilio`.
 - pg_cron `hangr-daily` runs `app.daily_job()` once per Melbourne day after 08:30: `run_flows` (onboarding,
   lapsing, winback, uncollected, review; each switched on by its `campaigns` kind='flow' row being 'approved') and
   `loyalty_prepare` (last month's $200 draw + free-order picks per loyalty_enabled store). Both refuse to act when
