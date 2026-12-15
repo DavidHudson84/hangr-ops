@@ -18,11 +18,16 @@ async function validSignature(sig: string | null, params: URLSearchParams) {
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
   return btoa(String.fromCharCode(...mac)) === sig;
 }
-const MM_SECRET = Deno.env.get("MOBILEMESSAGE_WEBHOOK_SECRET") ?? "";
+// webhook signing secret: function secret, or internal_secrets key 'mobilemessage' ({"webhook_secret"})
+let MM_SECRET = Deno.env.get("MOBILEMESSAGE_WEBHOOK_SECRET") ?? "";
 // Mobile Message numbers arrive as 614xxxxxxxx or 04xxxxxxxx; ours are stored +614xxxxxxxx
 const e164 = (n: string) => { const d = String(n ?? "").replace(/\D/g, ""); return d.startsWith("61") ? "+" + d : d.startsWith("0") ? "+61" + d.slice(1) : n; };
 
 async function validMM(ts: string | null, sig: string | null, raw: string) {
+  if (!MM_SECRET) {
+    const { data: k } = await sb.from("internal_secrets").select("value").eq("key", "mobilemessage").maybeSingle();
+    try { MM_SECRET = JSON.parse(k?.value ?? "{}").webhook_secret ?? ""; } catch { /* not set */ }
+  }
   if (!MM_SECRET || !ts || !sig || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(MM_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${ts}.${raw}`)));

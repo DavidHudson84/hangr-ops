@@ -7,8 +7,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SID = Deno.env.get("TWILIO_ACCOUNT_SID");
 const TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN");
-const MM_USER = Deno.env.get("MOBILEMESSAGE_USERNAME");
-const MM_PASS = Deno.env.get("MOBILEMESSAGE_PASSWORD");
+// Mobile Message keys: function secrets, or internal_secrets key 'mobilemessage' ({"username","password"}, service role only)
+let MM_USER = Deno.env.get("MOBILEMESSAGE_USERNAME");
+let MM_PASS = Deno.env.get("MOBILEMESSAGE_PASSWORD");
 const MM = "https://api.mobilemessage.com.au/v1";
 const mmAuth = () => "Basic " + btoa(`${MM_USER}:${MM_PASS}`);
 
@@ -50,6 +51,10 @@ Deno.serve(async (req) => {
   // the cron secret lives in internal_secrets (service role only); pg_cron sends it in this header
   const { data: sec } = await sb.from("internal_secrets").select("value").eq("key", "cron").maybeSingle();
   if (!sec?.value || req.headers.get("x-hangr-cron") !== sec.value) return new Response("forbidden", { status: 403 });
+  if (!MM_USER || !MM_PASS) {
+    const { data: k } = await sb.from("internal_secrets").select("value").eq("key", "mobilemessage").maybeSingle();
+    try { const j = JSON.parse(k?.value ?? "{}"); MM_USER = j.username; MM_PASS = j.password; } catch { /* not set */ }
+  }
   const out: Record<string, unknown>[] = [];
   const { data: settings } = await sb.from("sms_settings").select("*").neq("mode", "off");
   for (const s of settings ?? []) {
