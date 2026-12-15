@@ -828,6 +828,19 @@ async function customerHistoryCard(id) {
     ${h.discounts.map(x => `<tr><td>${fmtD(x.date)}</td><td>${esc(x.name)}</td><td>${money(x.discount, 2)}</td><td>${money(x.sales, 2)}</td><td>${esc(x.store)}</td><td class="mu">${esc(x.employee || '')}</td></tr>`).join('')}</table></div>` : ''}
   <p class="note">A text is credited with the customer's orders until its window closes (14 days for offers, 21 for win-backs, 28 for welcomes, 7 for collection reminders) or their next text arrives, whichever is first.</p></div>`;
 }
+/* WeddingDay gowns for this customer (migration 0113). Shows only when there is one. */
+const GOWN_STAGE = { booked: 'Booked in', received: 'Received at plant', spotted: 'Spotting done', cleaned: 'Cleaned', inspected: 'Post-inspection done',
+  pressed: 'Pressed', boxed: 'Boxed', certificate: 'Certificate', ready: 'Ready', collected: 'Collected' };
+async function gownCard(id) {
+  const { data: g, error } = await sb.rpc('customer_gowns', { p_customer: id });
+  if (error || !g?.length) return '';
+  const st = x => x.cancelled ? '<span class="chip bad">Cancelled</span>' : x.hold ? `<span class="chip warn">On hold: ${esc(x.hold)}</span>`
+    : x.overdue ? `<span class="chip bad">Overdue · ${esc(GOWN_STAGE[x.stage] || x.stage)}</span>` : `<span class="chip ${x.stage === 'collected' ? 'ok' : 'brass'}">${esc(GOWN_STAGE[x.stage] || x.stage)}</span>`;
+  return `<div class="card"><h2>Wedding gowns <small>from WeddingDay</small></h2><div class="scroll"><table><tr><th>Gown</th><th>Service</th><th>Store</th><th>Booked in</th><th>Due</th><th>Where it's up to</th><th></th></tr>
+    ${g.map(x => `<tr><td>${esc(x.no)}${x.docket ? ' <span class="mu">· docket ' + esc(x.docket) + '</span>' : ''}</td><td>${esc(x.service || '')}${x.fulfil === 'delivery' ? ' · delivery' : ''}</td><td>${esc(x.store || '')}</td>
+      <td>${fmtD(x.booked)}</td><td>${fmtD(x.due)}</td><td>${st(x)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener">Open in WeddingDay</a></td></tr>`).join('')}
+  </table></div></div>`;
+}
 async function customerView(id) {
   const [{ data: c }, { data: orders }] = await Promise.all([
     sb.from('v_customers').select('*').eq('id', id).maybeSingle(),
@@ -847,6 +860,7 @@ async function customerView(id) {
     <p>${esc(c.mobile || '')} ${c.email ? '· ' + esc(c.email) : ''} ${c.account_type ? '· POS charge type ' + esc(c.account_type) : ''}</p>
     ${isAdmin() ? `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="isCom" ${c.is_commercial ? 'checked' : ''}> Account (commercial) customer: leave out of retail customer counts and marketing</label>` : ''}
   </div>
+  ${await gownCard(id)}
   ${await serviceCard(id)}
   ${isAdmin() ? await customerMarketingCard(c) : ''}
   ${isAdmin() ? await customerHistoryCard(id) : ''}
