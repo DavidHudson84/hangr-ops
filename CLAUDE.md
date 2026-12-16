@@ -39,7 +39,8 @@ Owner David Hudson, not a coder. Australian spelling. Plan: AIOS `plans/2026-11-
   Switch: set the secrets, then `update sms_settings set provider='mobilemessage', old_numbers=array['+61468099692'],
   from_number='<MM dedicated number, +614...>', cost_per_sms=0.016`. Roll back by setting provider back to `twilio`.
 - pg_cron `hangr-daily` runs `app.daily_job()` once per Melbourne day after 08:30: `run_flows` (onboarding,
-  lapsing, winback, uncollected, review; each switched on by its `campaigns` kind='flow' row being 'approved') and
+  lapsing (21-89 days), lost (one text at 90 days, $10 off $30+, migration 0128, replaces the My Clean POS lost
+  customer campaign; created OFF 17 Dec 2026), winback, uncollected, review; each switched on by its `campaigns` kind='flow' row being 'approved') and
   `loyalty_prepare` (last month's $200 draw + free-order picks per loyalty_enabled store). Both refuse to act when
   `orgs.orders_as_of` is more than 10 days old.
 - Offer calendar `offer_cycles` (six a year, variants vip/casual/lapsed, `max_days` audience window): `offer_preview`,
@@ -200,7 +201,7 @@ orders), so totals come from the lines; completeness checks are pieces per disco
 receipt links and the Total row. Locked like sales (`data_locks` kind 'discounts'). `discount_types` (Admin >
 Discounts, readable by uploaders) says what each POS discount is for; seeded DRAFT: "$10 off for SMS" marketing,
 "VIP SHIRTS 30% Discount" loyalty, "FreeFlow Discount" counter. `v_sms_outcomes`: every text (sent or held back) gets
-a window (`sms_settings.attribution_days`: offers 14, win-back/lapsing 21, welcome 28, uncollected 7) cut short at the
+a window (`sms_settings.attribution_days`: offers 14, win-back/lapsing 21, lost 30, welcome 28, uncollected 7) cut short at the
 customer's next text so no sale counts twice; orders/sales from Customer Orders; redemptions = a marketing discount on
 one of the customer's receipts (via order_lines) in the window. Marketing > Queue & results: extra sales vs hold-back
 (20+ held back), return per $1 of SMS, Discounts used (`discount_report`). Customer page: Marketing history.

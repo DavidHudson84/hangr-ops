@@ -120,7 +120,7 @@ async function mkFlows(el) {
   const [{ data: flows }, { data: runs }] = await Promise.all([
     sb.from('campaigns').select('*').eq('org_id', S.org.id).eq('kind', 'flow').order('name'),
     sb.from('flow_runs').select('*').eq('org_id', S.org.id).order('ran_at', { ascending: false }).limit(5)]);
-  const names = { onboarding: 'New customers (second visit)', lapsing: 'Lapsing nudge', winback: 'Win-back', uncollected: 'Uncollected work', review: 'Google review ask' };
+  const names = { onboarding: 'New customers (second visit)', lapsing: 'Lapsing nudge', lost: 'Lost customer (90 days)', winback: 'Win-back', uncollected: 'Uncollected work', review: 'Google review ask' };
   el.innerHTML = `<div class="card"><h2>Automated flows <small>checked every morning at 8:30, sent from 10am</small></h2>
     <p class="note">Marketing flows respect the cap of 2 marketing texts per customer per month and pause for 14 days either side of an offer-cycle text. Account customers never get marketing.</p>
     <div class="scroll"><table><tr><th>Flow</th><th>What it does</th><th>Message</th><th>On</th></tr>
