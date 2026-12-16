@@ -188,7 +188,9 @@ async function mkLoyalty(el) {
 async function mkCampaigns(el) {
   const { data: camps } = await sb.from('campaigns').select('*').eq('org_id', S.org.id).in('kind', ['custom', 'announcement']).order('created_at', { ascending: false }).limit(20);
   const retail = S.stores.filter(s => s.channel === 'retail' && s.active);
-  el.innerHTML = `<div class="card"><h2>Build a one-off campaign</h2>
+  let editing = null;
+  el.innerHTML = `<div class="card" id="cForm"><h2 id="cHead">Build a one-off campaign</h2>
+    <p class="note" id="cEditNote" style="display:none"></p>
     <div class="row"><label style="margin:0;color:var(--ink)"><input type="radio" name="cType" value="offer" checked> <b>Marketing</b>: an offer or promotion (10% held back to measure, counts towards the 2-a-month limit)</label></div>
     <div class="row"><label style="margin:0;color:var(--ink)"><input type="radio" name="cType" value="announcement"> <b>Customer announcement</b>: news for customers, e.g. Christmas hours, a price change, a new service (goes to everyone selected, nobody held back, doesn't count as marketing; opt-outs are still never texted)</label></div>
     <label>Name</label><input id="cName" style="width:100%" placeholder="e.g. Christmas opening hours">
@@ -207,11 +209,11 @@ async function mkCampaigns(el) {
         <label>This campaign promotes</label><select id="cTag"><option value="">no one service</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select></div></div>
     <p class="note">Service boxes: hold Ctrl to pick more than one. Any service filter leaves out customers with no service history in that window. "Promotes" tags every text with that service, and skips anyone offered it in the last ${S.sms?.service_repeat_days ?? 350} days.</p>
     <div id="cMix"></div>
-    <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><button class="btn" id="cMake">Create for approval</button><span id="cMsg" class="note"></span></div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><button class="btn" id="cMake">Create for approval</button><button class="btn ghost" id="cStop" style="display:none">Stop editing</button><span id="cMsg" class="note"></span></div>
     <p class="note">Blank boxes mean everyone. Average ticket is the customer's spend per order over the last 12 months (lifetime if they haven't ordered this year). Account customers, opt-outs, do-not-contact and anyone already at 2 marketing texts this month are left out. 10% are held back to measure results.</p></div>
   <div class="card"><h2>Campaigns</h2><div class="scroll"><table><tr><th>Created</th><th>Name</th><th>Message</th><th>Status</th><th></th></tr>
     ${(camps || []).map(c => `<tr><td>${new Date(c.created_at).toLocaleDateString('en-AU')}</td><td>${esc(c.name)}${c.kind === 'announcement' ? ' <span class="chip">announcement</span>' : ''}${c.starts_on ? `<div class="mu" style="font-size:12px">goes out ${fmtD(c.starts_on)}${c.program_id ? ' · yearly' : ''}</div>` : ''}</td><td style="white-space:normal;text-align:left;max-width:380px">${esc(c.body || '')}</td><td>${statusChip(c.status)}</td>
-      <td>${c.status === 'draft' ? `<button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None yet</td></tr>'}</table></div></div>`;
+      <td>${c.status === 'draft' ? `<button class="btn ghost" style="padding:2px 8px" data-ed="${c.id}">Edit</button> <button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None yet</td></tr>'}</table></div></div>`;
   const isAnn = () => el.querySelector('input[name="cType"]:checked').value === 'announcement';
   const filt = () => ({ ...(isAnn() ? { announcement: true } : {}), stores: [...el.querySelectorAll('.cSt:checked')].map(x => x.value), tiers: [...el.querySelectorAll('.cTi:checked')].map(x => x.value), quadrants: [...el.querySelectorAll('.cQu:checked')].map(x => x.value), max_days: +$('#cMax').value || 365, ...($('#cLim').value ? { limit: +$('#cLim').value } : {}), ...($('#cAvgMax').value ? { max_avg_ticket: +$('#cAvgMax').value } : {}), ...($('#cAvgMin').value ? { min_avg_ticket: +$('#cAvgMin').value } : {}), ...($('#cWed').value ? { wedding: $('#cWed').value } : {}), ...svcFilt() });
   const pick = id => [...$('#' + id).selectedOptions].map(o => o.value);
@@ -224,9 +226,32 @@ async function mkCampaigns(el) {
   $('#cPrev').onclick = async () => { const { data, error } = await sb.rpc('campaign_preview', { p_org: S.org.id, p_filters: filt(), p_body: $('#cBody').value }); $('#cMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : `${num(data.recipients)} customers · ${data.segments} SMS each · about ${money(data.est_cost, 2)}. Sample: “${esc(data.sample)}”`; };
   $('#cMake').onclick = async () => {
     if (!$('#cName').value.trim() || !$('#cBody').value.trim()) { $('#cMsg').textContent = 'Give it a name and a message.'; return; }
-    const { error } = await sb.rpc('campaign_create', { p_org: S.org.id, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() });
+    $('#cMsg').textContent = editing ? 'Saving and rebuilding the recipient list…' : 'Creating…';
+    const { error } = editing
+      ? await sb.rpc('campaign_update', { p_campaign: editing, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() })
+      : await sb.rpc('campaign_create', { p_org: S.org.id, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() });
     if (error) $('#cMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`; else mkCampaigns(el);
   };
+  // load a draft back into the form; saving rebuilds its recipient list (drafts only)
+  const setChecks = (cls, vals) => el.querySelectorAll('.' + cls).forEach(x => { x.checked = (vals || []).includes(x.value); });
+  const setMulti = (id, vals) => [...$('#' + id).options].forEach(o => { o.selected = (vals || []).includes(o.value); });
+  el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
+    const c = (camps || []).find(x => x.id === b.dataset.ed); if (!c) return;
+    const f = c.segment || {};
+    editing = c.id;
+    el.querySelector(`input[name="cType"][value="${c.kind === 'announcement' ? 'announcement' : 'offer'}"]`).checked = true;
+    $('#cName').value = c.name || ''; $('#cBody').value = c.body || ''; $('#cBody').oninput();
+    setChecks('cSt', f.stores); setChecks('cTi', f.tiers); setChecks('cQu', f.quadrants);
+    $('#cMax').value = f.max_days ?? 365; $('#cLim').value = f.limit ?? '';
+    $('#cAvgMax').value = f.max_avg_ticket ?? ''; $('#cAvgMin').value = f.min_avg_ticket ?? ''; $('#cWed').value = f.wedding || '';
+    setMulti('cUse', f.uses); setMulti('cNever', f.never_uses); setMulti('cOnly', f.only_uses);
+    $('#cSvcDays').value = f.service_days ?? 365; $('#cTag').value = f.service_tag || '';
+    $('#cHead').textContent = 'Edit draft campaign';
+    $('#cEditNote').style.display = ''; $('#cEditNote').textContent = `Editing “${c.name}”. Save changes rebuilds who gets it from the boxes below. Nothing is sent until you approve it.`;
+    $('#cMake').textContent = 'Save changes'; $('#cStop').style.display = ''; $('#cMsg').textContent = '';
+    $('#cForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#cStop').onclick = () => mkCampaigns(el);
   el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { if (!confirm('Approve and queue this campaign? It goes at the next 10am send slot while Sending is on.')) return; const { data, error } = await sb.rpc('campaign_approve', { p_campaign: b.dataset.ok }); alert(error ? error.message : `${data} messages queued.`); mkCampaigns(el); });
   el.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this campaign\'s unsent messages?')) return; await sb.rpc('campaign_cancel', { p_campaign: b.dataset.x }); mkCampaigns(el); });
 }
