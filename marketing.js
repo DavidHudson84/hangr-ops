@@ -6,7 +6,18 @@ const MK_TABS = [['report', 'Report'], ['offers', 'Offers'], ['flows', 'Automate
 // real SMS parts: any emoji or curly quote makes the whole text 70 per part (67 split); ~^{}[]\|€ count double in plain text
 const GSM = /^[A-Za-z0-9 \n\r@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà~^{}\[\]\\|€]*$/;
 const segs = t => { const n = [...t].length; if (!GSM.test(t)) return n <= 70 ? 1 : Math.ceil(n / 67); const m = n + (t.match(/[~^{}\[\]\\|€]/g) || []).length; return m <= 160 ? 1 : Math.ceil(m / 153); };
-let FOOT = ' Reply STOP to opt out.';  // opt-out added to every text; the intro is written into the messages themselves (30 Nov 2026)
+let FOOT = ' Reply STOP to opt out.';  // opt-out added to every text
+// what the customer actually receives: sample names filled in, the intro ("David from Master Dry Cleaners here.") added the
+// same way app.with_intro does, and the opt-out line; every message box counts this, not the bare wording (16 Dec 2026)
+const SMS_SAMPLE = { first_name: 'Sarah', store: 'Albert Park', ends: '31 Dec', code: 'ABC123', review_url: 'g.page/r/CdEfGhIjKlMnOpQr/review', ready_date: '2 Dec', month: 'December' };
+const smsIntro = t => { const h = (S.sms?.header || '').trim(); if (!h || !t) return t;
+  if (t.toLowerCase().includes(h.toLowerCase()) || /david( hudson)? from master dry cleaners/i.test(t)) return t;
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1), m = t.match(/^((?:hi|hey|hello) [^,!.]{1,30}[,!]) ([\s\S]*)$/i);
+  return m ? `${m[1]} ${h} ${cap(m[2])}` : `${h} ${cap(t)}`; };
+const smsFull = t => smsIntro(String(t || '').trim().replace(/\{(\w+)\}/g, (x, k) => SMS_SAMPLE[k] ?? x)) + FOOT;
+const smsInfo = (t, each = true) => { if (!String(t || '').trim()) return ''; const f = smsFull(t), n = segs(f), c = n * (+S.sms?.cost_per_sms || 0);
+  return `${[...f].length} characters · ${n} SMS${each ? ' each' : ''}${c ? ` · about ${(c * 100).toFixed(1)}c` : ''}${n > 2 ? ' (long: costs more)' : ''}`; };
+const fmtTime = t => { const [h, m] = String(t).split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
 const statusChip = s => `<span class="chip ${s === 'approved' || s === 'queued' || s === 'confirmed' ? 'ok' : s === 'cancelled' ? 'bad' : ''}">${esc(s)}</span>`;
 
 // a flow run's result in words, not raw data
@@ -48,12 +59,12 @@ async function mkOffers(el) {
       <div class="row"><b>Offer ${o.slot}: </b><input data-name value="${esc(o.name)}" style="flex:1;max-width:420px"><span class="note">${esc(o.note || '')}</span></div>
       <div class="row"><label style="margin:0">Promotes</label><select data-group><option value="">no one service (whole order)</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}" ${g === o.service_group ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <span class="note">Anyone sent an offer for this service in the last ${S.sms?.service_repeat_days ?? 350} days is skipped.</span></div>
-      ${['vip', 'casual', 'lapsed'].map(v => { const b = o.variants?.[v]?.body || ''; return `<label>${VAR_NAMES[v]} <span class="note" data-cnt="${o.slot}-${v}">${b.length + FOOT.length} chars · ${segs(b + FOOT)} SMS</span></label>
+      ${['vip', 'casual', 'lapsed'].map(v => { const b = o.variants?.[v]?.body || ''; return `<label>${VAR_NAMES[v]} <span class="note" data-cnt="${o.slot}-${v}">${smsInfo(b)}</span></label>
         <textarea data-var="${v}" style="min-height:48px">${esc(b)}</textarea>`; }).join('')}
       <details style="margin-top:8px" ${o.variants_b && Object.values(o.variants_b).some(x => x?.body) ? 'open' : ''}><summary><b>A/B test: version B</b> <span class="note">${o.ab_label ? 'testing: ' + esc(o.ab_label) : 'optional: leave blank for no test'}</span></summary>
         <p class="note">Write version B to change one thing only (e.g. *** emphasis, a $ amount instead of a %, no intro). Half of this offer's customers get A and half get B, picked at random, with the 10% hold-back as usual. Leave a tier blank and everyone in that tier gets A.</p>
         <label>What B tests</label><input data-ablabel value="${esc(o.ab_label || '')}" placeholder="e.g. *** emphasis" style="width:260px">
-        ${['vip', 'casual', 'lapsed'].map(v => { const b = o.variants_b?.[v]?.body || ''; return `<label>${VAR_NAMES[v]}, version B <span class="note" data-cnt="${o.slot}-b${v}">${b ? `${b.length + FOOT.length} chars · ${segs(b + FOOT)} SMS` : ''}</span></label>
+        ${['vip', 'casual', 'lapsed'].map(v => { const b = o.variants_b?.[v]?.body || ''; return `<label>${VAR_NAMES[v]}, version B <span class="note" data-cnt="${o.slot}-b${v}">${smsInfo(b)}</span></label>
           <textarea data-varb="${v}" style="min-height:44px" placeholder="blank = no test for this tier">${esc(b)}</textarea>`; }).join('')}
       </details>
       <div class="row"><button class="btn ghost" data-save="${o.slot}">Save offer ${o.slot}</button><span id="os-${o.slot}" class="note"></span></div>
@@ -61,7 +72,7 @@ async function mkOffers(el) {
     <p class="note">Placeholders: {first_name}, {store}, {ends} (the end of the period). The intro and opt-out line are added automatically. Changes apply to periods not yet approved.</p></div>
   <div class="card" id="abRes"></div>
   <div class="card" id="ol-low"><h2>Low spenders <small>average ticket under $${S.sms?.low_spender_cutoff ?? 30}; every period, instead of the rotation</small></h2>
-    <label>Message <span class="note" data-cnt="low-x">${(S.sms?.low_spender_body || '').length + FOOT.length} chars · ${segs((S.sms?.low_spender_body || '') + FOOT)} SMS</span></label>
+    <label>Message <span class="note" data-cnt="low-x">${smsInfo(S.sms?.low_spender_body)}</span></label>
     <textarea data-var="x" id="lowBody" style="min-height:48px">${esc(S.sms?.low_spender_body || '')}</textarea>
     <div class="row"><label style="margin:0">Cut-off $</label><input id="lowCut" type="number" value="${S.sms?.low_spender_cutoff ?? 30}" style="width:80px"><button class="btn ghost" id="lowSave">Save</button><span id="os-low" class="note"></span></div></div>
   <div class="card"><h2>Periods</h2><div class="scroll"><table>
@@ -72,8 +83,8 @@ async function mkOffers(el) {
         ${c.status === 'queued' ? `<button class="btn ghost" style="padding:2px 8px" data-cancel="${c.campaign_id}">Cancel unsent</button>` : ''}</td></tr>
       <tr><td colspan="9" id="op-${c.id}" class="note" style="text-align:left;white-space:normal"></td></tr>`).join('')}
   </table></div><p class="note">The group columns show which offer number each group gets that period.</p></div>`;
-  el.querySelectorAll('textarea[data-var]').forEach(t => t.oninput = () => { const id = t.closest('.card').id.slice(3); const n = el.querySelector(`[data-cnt="${id}-${t.dataset.var}"]`); n.textContent = `${t.value.length + FOOT.length} chars · ${segs(t.value + FOOT)} SMS`; });
-  el.querySelectorAll('textarea[data-varb]').forEach(t => t.oninput = () => { const id = t.closest('.card').id.slice(3); const n = el.querySelector(`[data-cnt="${id}-b${t.dataset.varb}"]`); n.textContent = t.value ? `${t.value.length + FOOT.length} chars · ${segs(t.value + FOOT)} SMS` : ''; });
+  el.querySelectorAll('textarea[data-var]').forEach(t => t.oninput = () => { const id = t.closest('.card').id.slice(3); const n = el.querySelector(`[data-cnt="${id}-${t.dataset.var}"]`); n.textContent = smsInfo(t.value); });
+  el.querySelectorAll('textarea[data-varb]').forEach(t => t.oninput = () => { const id = t.closest('.card').id.slice(3); const n = el.querySelector(`[data-cnt="${id}-b${t.dataset.varb}"]`); n.textContent = smsInfo(t.value); });
   el.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
     const card = $('#ol-' + b.dataset.save), v = {};
     card.querySelectorAll('textarea[data-var]').forEach(t => v[t.dataset.var] = { body: t.value.trim() });
@@ -187,6 +198,15 @@ async function mkLoyalty(el) {
 /* ---------- one-off campaigns ---------- */
 async function mkCampaigns(el) {
   const { data: camps } = await sb.from('campaigns').select('*').eq('org_id', S.org.id).in('kind', ['custom', 'announcement']).order('created_at', { ascending: false }).limit(20);
+  const { data: cnts } = (camps || []).length ? await sb.rpc('campaign_counts', { p_org: S.org.id, p_ids: camps.map(c => c.id) }) : { data: [] };
+  const CN = Object.fromEntries((cnts || []).map(x => [x.campaign_id, x]));
+  // who it goes to, in words: before approval the list waiting; after, what has gone
+  const reach = c => { const x = CN[c.id]; if (!x) return '<span class="mu">nobody</span>';
+    const cost = x.recipients * (x.parts || 1) * (+S.sms?.cost_per_sms || 0);
+    const head = `<b>${num(x.recipients)}</b> customers${cost ? `<div class="mu" style="font-size:12px">${x.parts} SMS each · about ${money(cost, 2)}</div>` : ''}`;
+    if (c.status === 'draft') return head;
+    const bits = [x.sent && `${num(x.sent)} sent`, x.waiting && `${num(x.waiting)} waiting`, x.failed && `${num(x.failed)} not delivered`, x.held && `${num(x.held)} held back`].filter(Boolean);
+    return head + (bits.length ? `<div class="mu" style="font-size:12px">${bits.join(' · ')}</div>` : ''); };
   const retail = S.stores.filter(s => s.channel === 'retail' && s.active);
   let editing = null;
   el.innerHTML = `<div class="card" id="cForm"><h2 id="cHead">Build a one-off campaign</h2>
@@ -208,12 +228,15 @@ async function mkCampaigns(el) {
       <div><label>Service history to look at (days)</label><input id="cSvcDays" type="number" value="365" style="width:90px">
         <label>This campaign promotes</label><select id="cTag"><option value="">no one service</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select></div></div>
     <p class="note">Service boxes: hold Ctrl to pick more than one. Any service filter leaves out customers with no service history in that window. "Promotes" tags every text with that service, and skips anyone offered it in the last ${S.sms?.service_repeat_days ?? 350} days.</p>
+    <div class="row" style="margin-top:8px"><div><label>Send on</label><input id="cDate" type="date" min="${new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' })}"></div>
+      <div><label>at</label><input id="cTime" type="time" step="900" min="${(S.sms?.quiet_start || '09:00').slice(0, 5)}" max="${(S.sms?.quiet_end || '19:00').slice(0, 5)}"></div>
+      <p class="note" style="align-self:flex-end;margin:0 0 6px">Blank date = the day you approve it. Blank time = 10am, or straight away if 10am has passed. Texts only go between ${(S.sms?.quiet_start || '09:00').slice(0, 5)} and ${(S.sms?.quiet_end || '19:00').slice(0, 5)}, Melbourne time. Nothing goes until you approve it.</p></div>
     <div id="cMix"></div>
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><input id="cTestMob" value="${esc(S.sms?.test_mobile || '')}" placeholder="04xx xxx xxx" style="width:140px" title="Mobile for the test text"><button class="btn ghost" id="cTest">Send a test</button><button class="btn" id="cMake">Create for approval</button><button class="btn ghost" id="cStop" style="display:none">Stop editing</button><span id="cMsg" class="note"></span></div>
     <p class="note">Blank boxes mean everyone. Average ticket is the customer's spend per order over the last 12 months (lifetime if they haven't ordered this year). Account customers, opt-outs, do-not-contact and anyone already at 2 marketing texts this month are left out. 10% are held back to measure results.</p></div>
-  <div class="card"><h2>Campaigns</h2><div class="scroll"><table><tr><th>Created</th><th>Name</th><th>Message</th><th>Status</th><th></th></tr>
-    ${(camps || []).map(c => `<tr><td>${new Date(c.created_at).toLocaleDateString('en-AU')}</td><td>${esc(c.name)}${c.kind === 'announcement' ? ' <span class="chip">announcement</span>' : ''}${c.starts_on ? `<div class="mu" style="font-size:12px">goes out ${fmtD(c.starts_on)}${c.program_id ? ' · yearly' : ''}</div>` : ''}</td><td style="white-space:normal;text-align:left;max-width:380px">${esc(c.body || '')}</td><td>${statusChip(c.status)}</td>
-      <td>${c.status === 'draft' ? `<button class="btn ghost" style="padding:2px 8px" data-ed="${c.id}">Edit</button> <button class="btn ghost" style="padding:2px 8px" data-test="${c.id}">Test</button><button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None yet</td></tr>'}</table></div></div>`;
+  <div class="card"><h2>Campaigns</h2><div class="scroll"><table><tr><th>Created</th><th>Name</th><th>Message</th><th>Sending to</th><th>Status</th><th></th></tr>
+    ${(camps || []).map(c => `<tr><td>${new Date(c.created_at).toLocaleDateString('en-AU')}</td><td>${esc(c.name)}${c.kind === 'announcement' ? ' <span class="chip">announcement</span>' : ''}${c.starts_on || c.send_time ? `<div class="mu" style="font-size:12px">goes out ${c.starts_on ? fmtD(c.starts_on) : 'on approval day'}${c.send_time ? ' at ' + fmtTime(c.send_time) : ''}${c.program_id ? ' · yearly' : ''}</div>` : ''}</td><td style="white-space:normal;text-align:left;max-width:380px">${esc(c.body || '')}<div class="mu" style="font-size:12px">${smsInfo(c.body)}</div></td><td>${reach(c)}</td><td>${statusChip(c.status)}</td>
+      <td>${c.status === 'draft' ? `<button class="btn ghost" style="padding:2px 8px" data-ed="${c.id}">Edit</button> <button class="btn ghost" style="padding:2px 8px" data-test="${c.id}">Test</button> <button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">None yet</td></tr>'}</table></div></div>`;
   const isAnn = () => el.querySelector('input[name="cType"]:checked').value === 'announcement';
   const filt = () => ({ ...(isAnn() ? { announcement: true } : {}), stores: [...el.querySelectorAll('.cSt:checked')].map(x => x.value), tiers: [...el.querySelectorAll('.cTi:checked')].map(x => x.value), quadrants: [...el.querySelectorAll('.cQu:checked')].map(x => x.value), max_days: +$('#cMax').value || 365, ...($('#cLim').value ? { limit: +$('#cLim').value } : {}), ...($('#cAvgMax').value ? { max_avg_ticket: +$('#cAvgMax').value } : {}), ...($('#cAvgMin').value ? { min_avg_ticket: +$('#cAvgMin').value } : {}), ...($('#cWed').value ? { wedding: $('#cWed').value } : {}), ...svcFilt() });
   const pick = id => [...$('#' + id).selectedOptions].map(o => o.value);
@@ -222,15 +245,25 @@ async function mkCampaigns(el) {
     if (u.length || nv.length || on.length) o.service_days = +$('#cSvcDays').value || 365;
     if ($('#cTag').value) o.service_tag = $('#cTag').value; return o; };
   serviceMixCard($('#cMix'));
-  $('#cBody').oninput = () => { const t = $('#cBody').value; $('#cCnt').textContent = `${t.length + FOOT.length} chars · ${segs(t + FOOT)} SMS each`; };
+  $('#cBody').oninput = () => { $('#cCnt').textContent = smsInfo($('#cBody').value); };
   $('#cPrev').onclick = async () => { const { data, error } = await sb.rpc('campaign_preview', { p_org: S.org.id, p_filters: filt(), p_body: $('#cBody').value }); $('#cMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : `${num(data.recipients)} customers · ${data.segments} SMS each · about ${money(data.est_cost, 2)}. Sample: “${esc(data.sample)}”`; };
   $('#cMake').onclick = async () => {
     if (!$('#cName').value.trim() || !$('#cBody').value.trim()) { $('#cMsg').textContent = 'Give it a name and a message.'; return; }
+    const tm = $('#cTime').value, ws = (S.sms?.quiet_start || '09:00').slice(0, 5), we = (S.sms?.quiet_end || '19:00').slice(0, 5);
+    if (tm && (tm < ws || tm >= we)) { $('#cMsg').textContent = `Texts can only go between ${fmtTime(ws)} and ${fmtTime(we)}. Pick a time in that window.`; return; }
     $('#cMsg').textContent = editing ? 'Saving and rebuilding the recipient list…' : 'Creating…';
-    const { error } = editing
+    const { data, error } = editing
       ? await sb.rpc('campaign_update', { p_campaign: editing, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() })
       : await sb.rpc('campaign_create', { p_org: S.org.id, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() });
-    if (error) $('#cMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`; else mkCampaigns(el);
+    if (error) { $('#cMsg').innerHTML = `<span class="err">${esc(error.message)}</span>`; return; }
+    const id = editing || data;
+    const cur = (camps || []).find(x => x.id === id);
+    if ($('#cDate').value || $('#cTime').value || cur?.starts_on || cur?.send_time) {
+      const { error: e2 } = await sb.rpc('campaign_schedule', { p_campaign: id, p_date: $('#cDate').value || null, p_time: $('#cTime').value || null });
+      if (e2) { $('#cMsg').innerHTML = `<span class="err">Saved, but the send time wasn't: ${esc(e2.message)}. Edit it to fix the time.</span>`; return; }
+      if (!editing) await sb.rpc('campaign_update', { p_campaign: id, p_name: $('#cName').value.trim(), p_filters: filt(), p_body: $('#cBody').value.trim() });
+    }
+    mkCampaigns(el);
   };
   // load a draft back into the form; saving rebuilds its recipient list (drafts only)
   const setChecks = (cls, vals) => el.querySelectorAll('.' + cls).forEach(x => { x.checked = (vals || []).includes(x.value); });
@@ -246,6 +279,7 @@ async function mkCampaigns(el) {
     $('#cAvgMax').value = f.max_avg_ticket ?? ''; $('#cAvgMin').value = f.min_avg_ticket ?? ''; $('#cWed').value = f.wedding || '';
     setMulti('cUse', f.uses); setMulti('cNever', f.never_uses); setMulti('cOnly', f.only_uses);
     $('#cSvcDays').value = f.service_days ?? 365; $('#cTag').value = f.service_tag || '';
+    $('#cDate').value = c.starts_on || ''; $('#cTime').value = (c.send_time || '').slice(0, 5);
     $('#cHead').textContent = 'Edit draft campaign';
     $('#cEditNote').style.display = ''; $('#cEditNote').textContent = `Editing “${c.name}”. Save changes rebuilds who gets it from the boxes below. Nothing is sent until you approve it.`;
     $('#cMake').textContent = 'Save changes'; $('#cStop').style.display = ''; $('#cMsg').textContent = '';
@@ -267,7 +301,8 @@ async function mkCampaigns(el) {
     const mob = prompt('Send a test of this campaign to which mobile?', $('#cTestMob').value || S.sms?.test_mobile || ''); if (!mob) return;
     alert((await sendTest(c.body, mob)).replace(/<[^>]+>/g, ''));
   });
-  el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { if (!confirm('Approve and queue this campaign? It goes at the next 10am send slot while Sending is on.')) return; const { data, error } = await sb.rpc('campaign_approve', { p_campaign: b.dataset.ok }); alert(error ? error.message : `${data} messages queued.`); mkCampaigns(el); });
+  el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const c = (camps || []).find(x => x.id === b.dataset.ok); const when = c?.starts_on || c?.send_time ? `${c.starts_on ? fmtD(c.starts_on) : 'today'} at ${c.send_time ? fmtTime(c.send_time) : '10am'}` : 'at the next 10am send slot (straight away if 10am has passed today)';
+    if (!confirm(`Approve and queue this campaign? It goes ${when.startsWith('at') ? '' : 'on '}${when}, while Sending is on.`)) return; const { data, error } = await sb.rpc('campaign_approve', { p_campaign: b.dataset.ok }); alert(error ? error.message : `${data} messages queued.`); mkCampaigns(el); });
   el.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this campaign\'s unsent messages?')) return; await sb.rpc('campaign_cancel', { p_campaign: b.dataset.x }); mkCampaigns(el); });
 }
 
@@ -346,10 +381,10 @@ async function mkTemplates(el) {
   const { data: t } = await sb.from('sms_templates').select('*').eq('org_id', S.org.id).order('category').order('key');
   el.innerHTML = `<div class="card"><h2>Message templates <small>used by the flows, draw and referrals</small></h2>
     <p class="note">Placeholders: {first_name}, {store}, plus {month} (draw), {code} (referral), {review_url} (review), {ready_date} (uncollected). The opt-out line is added automatically.</p>
-    ${(t || []).map(x => `<div style="margin:12px 0"><label><b style="color:var(--ink)">${esc(x.name || x.key)}</b> · ${esc(x.category)} · <span data-tc="${esc(x.key)}">${segs(x.body + FOOT)} SMS</span></label>
+    ${(t || []).map(x => `<div style="margin:12px 0"><label><b style="color:var(--ink)">${esc(x.name || x.key)}</b> · ${esc(x.category)} · <span data-tc="${esc(x.key)}">${smsInfo(x.body)}</span></label>
       <textarea data-tk="${esc(x.key)}" style="min-height:${Math.min(220, 40 + x.body.length / 2)}px">${esc(x.body)}</textarea>
       <div class="row"><button class="btn ghost" style="padding:3px 10px" data-ts="${esc(x.key)}">Save</button><span class="note" data-tm="${esc(x.key)}"></span></div></div>`).join('')}</div>`;
-  el.querySelectorAll('textarea[data-tk]').forEach(a => a.oninput = () => { el.querySelector(`[data-tc="${a.dataset.tk}"]`).textContent = `${segs(a.value + FOOT)} SMS`; });
+  el.querySelectorAll('textarea[data-tk]').forEach(a => a.oninput = () => { el.querySelector(`[data-tc="${a.dataset.tk}"]`).textContent = smsInfo(a.value); });
   el.querySelectorAll('[data-ts]').forEach(b => b.onclick = async () => {
     const body = el.querySelector(`textarea[data-tk="${b.dataset.ts}"]`).value;
     const { error } = await sb.from('sms_templates').update({ body, updated_at: new Date().toISOString() }).eq('org_id', S.org.id).eq('key', b.dataset.ts);
@@ -548,7 +583,7 @@ async function mkPrograms(el, openId) {
         <div><label>POS discount staff use for it</label><input id="pPos" value="${esc(p.pos_discount || '')}" placeholder="e.g. Offer – Curtains 15%"></div></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="pSave">Save</button><button class="btn ghost" id="pCancel">Close</button>${p.id ? '<button class="btn ghost" id="pDel" style="margin-left:auto">Delete</button>' : ''}<span id="pMsg" class="note"></span></div>
       ${p.enabled ? '<p class="note">Saving switches it off again so you can re-approve the new wording.</p>' : ''}`;
-    const len = () => { const n = $('#pB').value.length + 30; $('#pLen').textContent = `About ${n} characters with the opt-out: ${n <= 160 ? '1 text' : Math.ceil(n / 153) + ' texts each (costs more)'}.`; };
+    const len = () => { $('#pLen').textContent = smsInfo($('#pB').value); };
     $('#pB').oninput = len; len();
     $('#pCancel').onclick = () => { e.hidden = true; };
     if ($('#pDel')) $('#pDel').onclick = async () => { if (!confirm('Delete this?')) return; await sb.from('marketing_programs').delete().eq('id', p.id); mkPrograms(el); };
@@ -586,7 +621,7 @@ async function mkTest(el) {
     <p class="note">{first_name}, {store}, {ends} (30 days from today), {code}, {review_url}, {ready_date} and {month} are filled in with sample values, and the opt-out line is added, so the length shown is the real one. Test texts go out within 5 minutes, between ${(S.sms?.quiet_start || '09:00').slice(0, 5)} and ${(S.sms?.quiet_end || '19:00').slice(0, 5)}, not on Sundays, even while Sending is in test mode. Up to 20 an hour.</p></div>
   <div class="card"><h2>Recent test texts</h2><div class="scroll"><table><tr><th>Sent</th><th>To</th><th>Status</th><th>Text</th></tr>
     ${(recent || []).map(r => `<tr><td>${new Date(r.sent_at || r.created_at).toLocaleString('en-AU')}</td><td>${esc(r.mobile)}</td><td>${statusChip(r.status)}${r.error ? ` <span class="mu">${esc(r.error)}</span>` : ''}</td><td style="white-space:normal;max-width:480px">${esc(r.body)}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">None yet</td></tr>'}</table></div></div>`;
-  const len = () => { const t = $('#tBody').value, n = t.length + FOOT.length; $('#tLen').textContent = t ? `About ${n} characters with the opt-out line (before names fill in): ${segs(t + FOOT)} text${segs(t + FOOT) > 1 ? 's' : ''} each.` : ''; };
+  const len = () => { $('#tLen').textContent = smsInfo($('#tBody').value, false); };
   $('#tPick').onchange = () => { if ($('#tPick').value) { $('#tBody').value = $('#tPick').value; len(); } };
   $('#tBody').oninput = len;
   $('#tGo').onclick = async () => {
