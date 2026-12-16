@@ -209,11 +209,11 @@ async function mkCampaigns(el) {
         <label>This campaign promotes</label><select id="cTag"><option value="">no one service</option>${Object.entries(SVC_GROUPS).map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select></div></div>
     <p class="note">Service boxes: hold Ctrl to pick more than one. Any service filter leaves out customers with no service history in that window. "Promotes" tags every text with that service, and skips anyone offered it in the last ${S.sms?.service_repeat_days ?? 350} days.</p>
     <div id="cMix"></div>
-    <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><button class="btn" id="cMake">Create for approval</button><button class="btn ghost" id="cStop" style="display:none">Stop editing</button><span id="cMsg" class="note"></span></div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><input id="cTestMob" value="${esc(S.sms?.test_mobile || '')}" placeholder="04xx xxx xxx" style="width:140px" title="Mobile for the test text"><button class="btn ghost" id="cTest">Send a test</button><button class="btn" id="cMake">Create for approval</button><button class="btn ghost" id="cStop" style="display:none">Stop editing</button><span id="cMsg" class="note"></span></div>
     <p class="note">Blank boxes mean everyone. Average ticket is the customer's spend per order over the last 12 months (lifetime if they haven't ordered this year). Account customers, opt-outs, do-not-contact and anyone already at 2 marketing texts this month are left out. 10% are held back to measure results.</p></div>
   <div class="card"><h2>Campaigns</h2><div class="scroll"><table><tr><th>Created</th><th>Name</th><th>Message</th><th>Status</th><th></th></tr>
     ${(camps || []).map(c => `<tr><td>${new Date(c.created_at).toLocaleDateString('en-AU')}</td><td>${esc(c.name)}${c.kind === 'announcement' ? ' <span class="chip">announcement</span>' : ''}${c.starts_on ? `<div class="mu" style="font-size:12px">goes out ${fmtD(c.starts_on)}${c.program_id ? ' · yearly' : ''}</div>` : ''}</td><td style="white-space:normal;text-align:left;max-width:380px">${esc(c.body || '')}</td><td>${statusChip(c.status)}</td>
-      <td>${c.status === 'draft' ? `<button class="btn ghost" style="padding:2px 8px" data-ed="${c.id}">Edit</button> <button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None yet</td></tr>'}</table></div></div>`;
+      <td>${c.status === 'draft' ? `<button class="btn ghost" style="padding:2px 8px" data-ed="${c.id}">Edit</button> <button class="btn ghost" style="padding:2px 8px" data-test="${c.id}">Test</button><button class="btn" style="padding:2px 8px" data-ok="${c.id}">Approve and send</button> ` : ''}${['draft', 'approved'].includes(c.status) ? `<button class="btn ghost" style="padding:2px 8px" data-x="${c.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None yet</td></tr>'}</table></div></div>`;
   const isAnn = () => el.querySelector('input[name="cType"]:checked').value === 'announcement';
   const filt = () => ({ ...(isAnn() ? { announcement: true } : {}), stores: [...el.querySelectorAll('.cSt:checked')].map(x => x.value), tiers: [...el.querySelectorAll('.cTi:checked')].map(x => x.value), quadrants: [...el.querySelectorAll('.cQu:checked')].map(x => x.value), max_days: +$('#cMax').value || 365, ...($('#cLim').value ? { limit: +$('#cLim').value } : {}), ...($('#cAvgMax').value ? { max_avg_ticket: +$('#cAvgMax').value } : {}), ...($('#cAvgMin').value ? { min_avg_ticket: +$('#cAvgMin').value } : {}), ...($('#cWed').value ? { wedding: $('#cWed').value } : {}), ...svcFilt() });
   const pick = id => [...$('#' + id).selectedOptions].map(o => o.value);
@@ -252,6 +252,21 @@ async function mkCampaigns(el) {
     $('#cForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('#cStop').onclick = () => mkCampaigns(el);
+  // test text: goes now, to one mobile, with sample customer details and the intro and opt-out lines, never to customers
+  const sendTest = async (body, mobile) => {
+    const { data, error } = await sb.rpc('send_test_sms', { p_org: S.org.id, p_mobile: mobile, p_body: body });
+    return error ? `<span class="err">${esc(error.message)}</span>` : `Test sent to ${esc(data?.to || mobile)}. It should arrive within a minute.`;
+  };
+  $('#cTest').onclick = async () => {
+    if (!$('#cBody').value.trim()) { $('#cMsg').textContent = 'Type a message first.'; return; }
+    if (!$('#cTestMob').value.trim()) { $('#cMsg').textContent = 'Put a mobile number in the box next to Send a test.'; return; }
+    $('#cMsg').innerHTML = await sendTest($('#cBody').value.trim(), $('#cTestMob').value.trim());
+  };
+  el.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
+    const c = (camps || []).find(x => x.id === b.dataset.test); if (!c) return;
+    const mob = prompt('Send a test of this campaign to which mobile?', $('#cTestMob').value || S.sms?.test_mobile || ''); if (!mob) return;
+    alert((await sendTest(c.body, mob)).replace(/<[^>]+>/g, ''));
+  });
   el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { if (!confirm('Approve and queue this campaign? It goes at the next 10am send slot while Sending is on.')) return; const { data, error } = await sb.rpc('campaign_approve', { p_campaign: b.dataset.ok }); alert(error ? error.message : `${data} messages queued.`); mkCampaigns(el); });
   el.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this campaign\'s unsent messages?')) return; await sb.rpc('campaign_cancel', { p_campaign: b.dataset.x }); mkCampaigns(el); });
 }
