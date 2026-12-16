@@ -515,12 +515,12 @@ const ckPrintRows = list => list.map(f => [fmtD(f.date), esc(f.store), esc(f.ord
   esc(f.flags.map(x => FLAG_TXT[x] || x).join('; ')), esc((f.outcome ? ckOutTxt[f.outcome] : 'Not checked') + (f.note ? ': ' + f.note : ''))]);
 function ckPrintDoc(title, meta, sections) {
   const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for ops.hangr.au to print this report.'); return; }
-  const sec = s => `${s.h ? `<h2>${esc(s.h)}</h2>` : ''}${s.tiles ? `<div class="tiles">${s.tiles.map(([l, v]) => `<div><span>${esc(l)}</span><b>${v}</b></div>`).join('')}</div>` : ''}${s.head ? `<table><thead><tr>${s.head.map((h, i) => `<th${s.num?.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map((c, i) => `<td${s.num?.includes(i) ? ' class="n"' : ''}>${c ?? ''}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${s.head.length}">None</td></tr>`}</tbody></table>` : ''}${s.text || ''}`;
+  const sec = s => `${s.h ? `<h2>${esc(s.h)}</h2>` : ''}${s.tiles ? `<div class="tiles">${s.tiles.map(([l, v]) => `<div><span>${esc(l)}</span><b>${v}</b></div>`).join('')}</div>` : ''}${s.head ? `<table><thead><tr>${s.head.map((h, i) => `<th${s.num?.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map((c, i) => `<td class="${s.num?.includes(i) ? 'n' : ''}${s.nw?.includes(i) ? ' nw' : ''}">${c ?? ''}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${s.head.length}">None</td></tr>`}</tbody></table>` : ''}${s.text || ''}`;
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page{size:A4 landscape;margin:10mm} body{font:9.5px/1.35 Arial,Helvetica,sans-serif;color:#16202E;margin:0}
     h1{font-size:16px;margin:0 0 2px} .meta{color:#4B4E58;margin-bottom:8px} h2{font-size:12px;margin:14px 0 4px;border-bottom:1.5px solid #B0894F;padding-bottom:2px}
     table{width:100%;border-collapse:collapse} th{text-align:left;background:#F4F0E7;font-weight:600;padding:3px 4px;border-bottom:1px solid #999}
-    td{padding:3px 4px;border-bottom:1px solid #ddd;vertical-align:top;overflow-wrap:anywhere} .n{text-align:right;white-space:nowrap}
+    td{padding:3px 4px;border-bottom:1px solid #ddd;vertical-align:top;overflow-wrap:anywhere} .n{text-align:right;white-space:nowrap} .nw{white-space:nowrap}
     thead{display:table-header-group} tr{page-break-inside:avoid} p{margin:4px 0}
     .tiles{display:flex;flex-wrap:wrap;gap:22px;margin:4px 0 8px} .tiles span{display:block;color:#4B4E58} .tiles b{font-size:14px}
   </style></head><body><h1>${esc(title)}</h1><div class="meta">${meta.filter(Boolean).map(esc).join(' · ')}</div>${sections.map(sec).join('')}</body></html>`);
@@ -584,7 +584,7 @@ async function ckMain(el, weeks = 4) {
       { tiles: ['full', 'added_later', 'over_limit', 'sms_misuse'].map(c => [CK_CATS[c][0], num(n(c))]) },
       { h: 'By staff member', head: ['Staff', 'Store', 'Orders taken', 'Discounted', '$ off', 'Avg counter %', 'Store avg %', 'Flagged', 'Still to check', 'Confirmed misuse', '100% off', 'Added later'], num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         rows: d.by_employee.map(e => [esc(e.employee || '?'), esc(e.store), e.orders_taken ? num(e.orders_taken) : '–', num(e.discounted), money(e.discount, 2), e.counter_avg_pct == null ? '–' : e.counter_avg_pct + '%', norm[e.store] == null ? '–' : norm[e.store] + '%', num(e.flagged), num(e.to_check), e.misuse ? `${num(e.misuse)} · ${money(e.misuse_amount, 2)}` : '0', num(e.full_off), num(e.added_later)]) },
-      { h: `Flagged orders (${num(list.length)})`, head: CK_PRINT_HEAD, num: [4, 5, 6], rows: ckPrintRows(list) }]); };
+      { h: `Flagged orders (${num(list.length)})`, head: CK_PRINT_HEAD, num: [4, 5, 6], nw: [0, 2, 10], rows: ckPrintRows(list) }]); };
   el.querySelectorAll('[data-agdel]').forEach(bn => bn.onclick = async () => { if (!confirm('Put this customer back into the discount checks?')) return;
     const { error } = await sb.from('discount_agencies').delete().eq('org_id', S.org.id).eq('customer_id', bn.dataset.agdel); if (error) alert(error.message); else ckMain(el, weeks); });
   const q = $('#agQ'); if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const s = q.value.trim(); if (s.length < 3) { $('#agL').innerHTML = ''; return; }
@@ -644,9 +644,9 @@ async function ckCategory(el, cat, weeks) {
   ckWireReviews(el, all);
   $('#cgPr').onclick = () => { const sum = shown.reduce((a, f) => a + (+f.discount || 0), 0), mis = shown.filter(f => f.outcome === 'misuse');
     ckPrintDoc(`${CK_CATS[cat][0]}: ${S.org.name}`, [`Paid ${fmtD(from)} to ${fmtD(to)}`, $('#cgP').textContent], [
-      { text: `<p>${esc(CK_CATS[cat][2])}. Agency customers on a commission discount are left out.</p>` },
+      { text: `<p>${esc(CK_CATS[cat][2].replace(/^./, c => c.toUpperCase()))}. Agency customers on a commission discount are left out.</p>` },
       { tiles: [['Orders', num(shown.length)], ['$ off', money(sum, 2)], ['Still to check', num(shown.filter(f => !f.outcome).length)], ['Confirmed misuse', `${num(mis.length)} · ${money(mis.reduce((a, f) => a + +f.discount, 0), 2)}`]] },
-      { head: CK_PRINT_HEAD, num: [4, 5, 6], rows: ckPrintRows(shown) }]); };
+      { head: CK_PRINT_HEAD, num: [4, 5, 6], nw: [0, 2, 10], rows: ckPrintRows(shown) }]); };
   el.querySelectorAll('[data-rv]').forEach(x => x.addEventListener('change', () => setTimeout(filter, 300)));
 }
 
