@@ -541,7 +541,7 @@ function route(keep) {
   if (h[0] === 'draw' && (isVA() || canEdit())) return go(vaView, 'draw');
   if (h[0] === 'reviews' && (isVA() || canEdit())) return go(vaView, 'reviews');
   if (h[0] === 'va' && (isVA() || canEdit())) return go(vaView, h[1]);
-  if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1]);
+  if (h[0] === 'marketing' && isAdmin()) return go(marketingView, h[1], h[2], h[3]);
   if (h[0] === 'hm' && isMktClient()) return go(hmView, h[1]);
   if (h[0] === 'work' && isMarketer()) return go(workView, h[1], h[2]);
   if (h[0] === 'accounts' && canAccounts()) return go(accountsView, h[1]);

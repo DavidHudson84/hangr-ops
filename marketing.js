@@ -26,7 +26,7 @@ const runTxt = r => { if (!r) return 'ran'; if (r.skipped) return 'skipped: ' + 
   const rest = Object.entries(r).filter(([k]) => !['as_of', 'dry_run'].includes(k)).map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'object' ? JSON.stringify(v) : v}`);
   return `${r.dry_run ? 'trial run' : 'checked'}${r.as_of ? ' against orders to ' + fmtD(r.as_of) : ''}${rest.length ? ': ' + rest.join(', ') : ', nothing to send'}`; };
 
-async function marketingView(tab = 'offers') {
+async function marketingView(tab = 'offers', a, b) {
   const { data: set } = await sb.from('sms_settings').select('*').eq('org_id', S.org.id).maybeSingle();
   S.sms = set; if (set) FOOT = ' ' + (set.footer || '');
   const asof = (await sb.from('orgs').select('orders_as_of').eq('id', S.org.id).single()).data?.orders_as_of;
@@ -38,7 +38,7 @@ async function marketingView(tab = 'offers') {
   ${stale ? '<div class="card alert"><b>Order data is out of date.</b> The automated flows and the monthly draw wait until Customer Orders are uploaded to within the last 10 days, so they never act on old information.</div>' : ''}
   <div id="mk"></div>`;
   const fn = { offers: mkOffers, flows: mkFlows, loyalty: mkLoyalty, referrals: mkReferrals, reviews: mkReviews, replies: vaReplies, campaigns: mkCampaigns, test: mkTest, programs: mkPrograms, results: mkResults, report: mkReport, checks: mkChecks, optouts: mkOptouts, templates: mkTemplates, settings: mkSettings, email: mkEmail, emailset: mkEmailSetup }[tab] || mkOffers;
-  await fn($('#mk'));
+  await (tab === 'checks' ? mkChecks($('#mk'), a, b) : fn($('#mk')));
 }
 
 /* ---------- offer calendar ---------- */
@@ -478,52 +478,187 @@ async function serviceMixCard(el) {
 const POS_RECEIPT = 'https://master.pos.mydrycleaning.com.au/api/v1.0/order/receipt/';
 const FLAG_TXT = { full: '100% off', over_pct: 'bigger % than allowed', over_amount: 'more $ off than allowed', wrong_pct: 'not the set %',
   under_min: 'order under the minimum', recent_customer: 'customer ordered too recently', customer_unknown: 'customer not matched yet', added_later: 'added after drop-off' };
-async function mkChecks(el, weeks = 4) {
-  const to = iso(new Date()), from = addDays(to, -7 * weeks);
-  const { data: d, error } = await sb.rpc('discount_checks', { p_org: S.org.id, p_from: from, p_to: to });
+// report categories: each tile on Discount checks opens its own page (#/marketing/checks/<cat>/<weeks>) in a new window
+const CK_CATS = { all: ['All flagged orders', null, 'every order with at least one flag'], full: ['100% off', ['full'], 'whole order free'],
+  added_later: ['Added after drop-off', ['added_later'], 'discount bigger at payment than when the order came in'],
+  over_limit: ['Over the limit', ['over_pct', 'over_amount', 'wrong_pct'], 'more % or $ than that discount allows'],
+  sms_misuse: ['SMS offer misused', ['under_min', 'recent_customer'], 'under the minimum, or the customer ordered too recently'] };
+const ckIn = (f, cat) => !CK_CATS[cat]?.[1] || f.flags.some(x => CK_CATS[cat][1].includes(x));
+const ckChips = f => f.flags.map(x => `<span class="chip ${['full', 'added_later'].includes(x) ? 'bad' : x === 'customer_unknown' ? '' : 'warn'}">${FLAG_TXT[x] || x}</span>`).join(' ');
+const ckWhy = (x, d) => ({ full: 'The whole order was free.', over_pct: `${d.pct}% off; this discount allows up to ${d.max_pct}%.`,
+  over_amount: `${money(d.discount, 2)} off; this discount allows up to ${money(d.max_amount, 2)}.`, wrong_pct: `${d.pct}% off; this discount is set at ${d.expected_pct}%.`,
+  under_min: `Order was ${money(d.full_price, 2)} before the discount; the minimum is ${money(d.min_order, 2)}.`,
+  recent_customer: `Customer's previous order was ${fmtD(d.prev_order)}, inside the ${d.min_gap_days} days this offer needs.`,
+  customer_unknown: "Customer isn't matched to the POS customer list yet, so the gap since their last order can't be checked.",
+  added_later: `Discount when the order came in: ${money(d.intake_discount || 0, 2)}. At payment: ${money(d.discount, 2)}.` })[x] || x;
+const ckRange = weeks => { const to = iso(new Date()); return { from: addDays(to, -7 * weeks), to }; };
+const ckWeeksSel = (id, weeks) => `<select id="${id}">${[1, 4, 13, 26, 52].map(w => `<option ${w === weeks ? 'selected' : ''} value="${w}">${w} week${w > 1 ? 's' : ''}</option>`).join('')}</select>`;
+const ckOutTxt = { checking: 'Checking', ok: 'OK, allowed', misuse: 'Misuse' };
+// the review box (what you found) used on every page; saves on change
+const ckReviewCell = (f, i) => `<td style="min-width:230px"><select class="noprint" data-rv="${i}"><option value="">Not checked</option>${Object.entries(ckOutTxt).map(([v, n]) => `<option value="${v}" ${v === f.outcome ? 'selected' : ''}>${n}</option>`).join('')}</select>
+  <input class="noprint" data-rn="${i}" placeholder="note, e.g. what the trail showed" value="${esc(f.note || '')}" style="width:100%;margin-top:4px">
+  <span class="printonly">${f.outcome ? ckOutTxt[f.outcome] : 'Not checked'}${f.note ? ': ' + esc(f.note) : ''}</span>
+  ${f.reviewed_by ? `<div class="mu" style="font-size:11px">${esc(f.reviewed_by)} · ${new Date(f.reviewed_at).toLocaleDateString('en-AU')}</div>` : ''}</td>`;
+function ckWireReviews(el, rows, receiptOf = f => f.receipt) {
+  const save = async i => { const f = rows[i], outcome = el.querySelector(`[data-rv="${i}"]`).value, note = el.querySelector(`[data-rn="${i}"]`).value.trim();
+    const q = outcome ? sb.from('discount_reviews').upsert({ org_id: S.org.id, receipt: receiptOf(f), discount_name: f.discount_name, outcome, note: note || null, reviewed_by: S.user.id, reviewed_email: S.user.email, reviewed_at: new Date().toISOString() })
+      : sb.from('discount_reviews').delete().eq('receipt', receiptOf(f)).eq('discount_name', f.discount_name);
+    const { error } = await q; if (error) alert(error.message); else { f.outcome = outcome || null; f.note = note; } };
+  el.querySelectorAll('[data-rv]').forEach(x => x.onchange = () => save(+x.dataset.rv));
+  el.querySelectorAll('[data-rn]').forEach(x => x.onchange = () => { const sel = el.querySelector(`[data-rv="${x.dataset.rn}"]`); if (!sel.value) sel.value = 'checking'; save(+x.dataset.rn); });
+}
+const ckOrderLink = (receipt, label) => `<a href="#/marketing/checks/order/${encodeURIComponent(receipt)}" target="_blank" rel="noopener" title="Open this order's details">${esc(label || 'open')}</a>`;
+
+async function mkChecks(el, a, b) {
+  if (a === 'order' && b) return ckOrder(el, decodeURIComponent(b));
+  if (a && CK_CATS[a]) return ckCategory(el, a, +String(b || '').split('?')[0] || 4);
+  return ckMain(el, +a || 4);
+}
+
+async function ckMain(el, weeks = 4) {
+  const { from, to } = ckRange(weeks);
+  const [{ data: d, error }, { data: ag }] = await Promise.all([sb.rpc('discount_checks', { p_org: S.org.id, p_from: from, p_to: to }),
+    sb.from('discount_agencies').select('customer_id, rate_pct, note, customers(full_name)').eq('org_id', S.org.id)]);
   if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   if (!d?.periods?.length) { el.innerHTML = '<div class="card"><h2>Discount checks</h2><p class="note">Upload the weekly Coupons and Discounts report to start the checks.</p></div>'; return; }
   const flagged = d.flagged, serious = flagged.filter(f => f.flags.some(x => ['full', 'added_later', 'over_amount', 'over_pct', 'wrong_pct'].includes(x)));
-  const cnt = k => flagged.filter(f => f.flags.includes(k)).length;
-  const chips = f => f.flags.map(x => `<span class="chip ${['full', 'added_later'].includes(x) ? 'bad' : x === 'customer_unknown' ? '' : 'warn'}">${FLAG_TXT[x] || x}</span>`).join(' ');
+  const n = cat => flagged.filter(f => ckIn(f, cat)).length;
+  const tile = (cat, red) => `<a class="tile" style="display:block;color:inherit;text-decoration:none" href="#/marketing/checks/${cat}/${weeks}" target="_blank" rel="noopener" title="Open the list in a new window">
+    <div class="l">${CK_CATS[cat][0]} ›</div><div class="v ${red && n(cat) ? 'dn' : ''}">${num(n(cat))}</div><div class="d">${CK_CATS[cat][2]}</div></a>`;
   const norm = Object.fromEntries(d.store_norms.map(s => [s.store, s.counter_avg_pct]));
-  el.innerHTML = `<div class="card"><h2>Discount checks <small>discounted orders paid in the last <select id="ckW">${[1, 4, 13, 26].map(w => `<option ${w === weeks ? 'selected' : ''} value="${w}">${w} week${w > 1 ? 's' : ''}</option>`).join('')}</select> of loaded weeks</small></h2>
-    <div class="grid g4" style="margin-bottom:10px">
-      <div class="tile"><div class="l">100% off</div><div class="v ${cnt('full') ? 'dn' : ''}">${num(cnt('full'))}</div><div class="d">whole order free</div></div>
-      <div class="tile"><div class="l">Added after drop-off</div><div class="v ${cnt('added_later') ? 'dn' : ''}">${num(cnt('added_later'))}</div><div class="d">discount bigger at payment than when the order came in</div></div>
-      <div class="tile"><div class="l">Over the limit</div><div class="v">${num(flagged.filter(f => f.flags.some(x => ['over_pct', 'over_amount', 'wrong_pct'].includes(x))).length)}</div><div class="d">more % or $ than that discount allows</div></div>
-      <div class="tile"><div class="l">SMS offer misused</div><div class="v">${num(flagged.filter(f => f.flags.some(x => ['under_min', 'recent_customer'].includes(x))).length)}</div><div class="d">under $30, or ordered in the last 60 days</div></div></div>
-    <p class="note">Rules per discount are set in Admin › Discounts. "Added after drop-off" compares the discount when the order was taken (Sales Incoming by service and order) with the discount at payment (Coupons and Discounts); it can only see orders collected in a later week than they came in. Payment type (cash or card) isn't in these reports, so cash isn't shown.</p></div>
+  el.innerHTML = `<div class="card"><h2>Discount checks <small>discounted orders paid in the last ${ckWeeksSel('ckW', weeks)} of loaded weeks</small>
+      <button class="btn ghost noprint" style="float:right" onclick="window.print()">Print</button></h2>
+    <div class="grid g4" style="margin-bottom:10px">${tile('full', 1)}${tile('added_later', 1)}${tile('over_limit')}${tile('sms_misuse')}</div>
+    <p class="note">Click a box to open that list in a new window, where you can search it, open each order and print it. Rules per discount are set in Admin › Discounts. "Added after drop-off" compares the discount when the order was taken (Sales Incoming by service and order) with the discount at payment (Coupons and Discounts); it can only see orders collected in a later week than they came in. Agency customers on a commission discount are left out (list at the bottom). Payment type (cash or card) isn't in these reports, so cash isn't shown.</p></div>
 
   <div class="card"><h2>By staff member <small>whose name is on the order</small></h2><div class="scroll"><table>
     <tr><th>Staff</th><th>Store</th><th>Orders taken</th><th>Discounted</th><th>$ off</th><th>Counter discounts</th><th>Avg counter %</th><th>Store avg %</th><th>Flagged</th><th>Still to check</th><th>Confirmed misuse</th><th>100% off</th><th>Added later</th></tr>
     ${d.by_employee.map(e => { const hi = e.counter_avg_pct != null && norm[e.store] != null && e.counter_avg_pct > norm[e.store] * 1.5;
+      const lk = (v, cat) => v ? `<a href="#/marketing/checks/${cat}/${weeks}?staff=${encodeURIComponent(e.employee || '')}" target="_blank" rel="noopener">${num(v)}</a>` : num(v);
       return `<tr><td><b>${esc(e.employee || '?')}</b></td><td>${esc(e.store)}</td><td>${e.orders_taken ? num(e.orders_taken) : '<span class="mu">–</span>'}</td><td>${num(e.discounted)}${e.orders_taken ? ` <span class="mu">(${(e.discounted / e.orders_taken * 100).toFixed(0)}%)</span>` : ''}</td>
       <td>${money(e.discount, 2)}</td><td>${num(e.counter_orders)} · ${money(e.counter_discount, 2)}</td><td class="${hi ? 'dn' : ''}">${e.counter_avg_pct == null ? '–' : e.counter_avg_pct + '%'}</td><td class="mu">${norm[e.store] == null ? '–' : norm[e.store] + '%'}</td>
-      <td class="${e.flagged ? 'dn' : ''}">${num(e.flagged)}</td><td>${num(e.to_check)}</td><td class="${e.misuse ? 'dn' : ''}"><b>${num(e.misuse)}</b>${e.misuse ? ` · ${money(e.misuse_amount, 2)}` : ''}</td><td class="${e.full_off ? 'dn' : ''}">${num(e.full_off)}</td><td class="${e.added_later ? 'dn' : ''}">${num(e.added_later)}</td></tr>`; }).join('')}
-  </table></div><p class="note">Red average: this person's counter discounts are 50% bigger than their store's average. "Orders taken" fills in from the Sales Incoming by service and order uploads.</p></div>
+      <td class="${e.flagged ? 'dn' : ''}">${lk(e.flagged, 'all')}</td><td>${num(e.to_check)}</td><td class="${e.misuse ? 'dn' : ''}"><b>${num(e.misuse)}</b>${e.misuse ? ` · ${money(e.misuse_amount, 2)}` : ''}</td><td class="${e.full_off ? 'dn' : ''}">${lk(e.full_off, 'full')}</td><td class="${e.added_later ? 'dn' : ''}">${lk(e.added_later, 'added_later')}</td></tr>`; }).join('')}
+  </table></div><p class="note">Red average: this person's counter discounts are 50% bigger than their store's average. "Orders taken" fills in from the Sales Incoming by service and order uploads. Click a count to see those orders.</p></div>
 
-  <div class="card"><h2>Flagged orders <small>${num(flagged.length)} · ${num(serious.length)} serious</small></h2>
-    <div class="row"><label style="margin:0"><input type="checkbox" id="ckSer"> Hide "customer not matched yet"</label>
+  <div class="card"><h2>Flagged orders <small>${num(flagged.length)} · ${num(serious.length)} serious · <a href="#/marketing/checks/all/${weeks}" target="_blank" rel="noopener">open in a new window to search and print</a></small></h2>
+    <div class="row noprint"><label style="margin:0"><input type="checkbox" id="ckSer"> Hide "customer not matched yet"</label>
       <label style="margin:0 0 0 14px"><input type="checkbox" id="ckOk" checked> Hide orders checked and OK</label></div>
     <div class="scroll"><table id="ckT"><tr><th>Order date</th><th>Store</th><th>Order</th><th>Discount</th><th>Off</th><th>Full price</th><th>%</th><th>Staff</th><th>Customer</th><th>Last order before</th><th>Why</th><th>What you found</th></tr>
     ${flagged.map((f, i) => `<tr data-only-unknown="${f.flags.length === 1 && f.flags[0] === 'customer_unknown' ? 1 : 0}" data-ok="${f.outcome === 'ok' ? 1 : 0}"><td>${fmtD(f.date)}</td><td>${esc(f.store)}</td>
-      <td><a href="${POS_RECEIPT}${esc(f.receipt)}" target="_blank" rel="noopener" title="Open in My Clean POS">${esc(f.order_no || 'open')}</a></td><td>${esc(f.discount_name)}</td>
+      <td>${ckOrderLink(f.receipt, f.order_no)} <a class="mu noprint" href="${POS_RECEIPT}${esc(f.receipt)}" target="_blank" rel="noopener" title="Open in My Clean POS">POS</a></td><td>${esc(f.discount_name)}</td>
       <td>${money(f.discount, 2)}</td><td>${money(f.full_price, 2)}</td><td>${f.pct ?? '–'}%</td><td>${esc(f.employee || '')}</td>
-      <td>${f.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${f.customer_id}">${esc(f.customer || '')}</a>` : '<span class="mu">not matched</span>'}</td><td>${f.prev_order ? fmtD(f.prev_order) : '<span class="mu">–</span>'}</td><td>${chips(f)}</td>
-      <td style="min-width:230px"><select data-rv="${i}"><option value="">Not checked</option>${[['checking', 'Checking'], ['ok', 'OK, allowed'], ['misuse', 'Misuse']].map(([v, n]) => `<option value="${v}" ${v === f.outcome ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <input data-rn="${i}" placeholder="note, e.g. what the trail showed" value="${esc(f.note || '')}" style="width:100%;margin-top:4px">
-        ${f.reviewed_by ? `<div class="mu" style="font-size:11px">${esc(f.reviewed_by)} · ${new Date(f.reviewed_at).toLocaleDateString('en-AU')}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="mu">Nothing flagged</td></tr>'}
-    </table></div><p class="note">The order number opens the order in My Clean POS (sign in there first) so you can read its trail: who added the discount and when. Record what you found; confirmed misuse is counted against the staff member above.</p></div>`;
-  $('#ckW').onchange = () => mkChecks(el, +$('#ckW').value);
+      <td>${f.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${f.customer_id}">${esc(f.customer || '')}</a>` : '<span class="mu">not matched</span>'}</td><td>${f.prev_order ? fmtD(f.prev_order) : '<span class="mu">–</span>'}</td><td>${ckChips(f)}</td>
+      ${ckReviewCell(f, i)}</tr>`).join('') || '<tr><td colspan="12" class="mu">Nothing flagged</td></tr>'}
+    </table></div><p class="note">The order number opens the order's details in a new window; POS opens it in My Clean POS (sign in there first) so you can read its trail: who added the discount and when. Record what you found; confirmed misuse is counted against the staff member above.</p></div>
+
+  <div class="card noprint"><h2>Agency customers <small>commission discounts, left out of every check and report</small></h2>
+    <table><tr><th>Customer</th><th>Commission</th><th>Note</th><th></th></tr>
+    ${(ag || []).sort((x, y) => (x.customers?.full_name || '').localeCompare(y.customers?.full_name || '')).map(a => `<tr><td><a href="#/customer/${a.customer_id}" target="_blank" rel="noopener">${esc(a.customers?.full_name || a.customer_id)}</a></td><td>${a.rate_pct == null ? '–' : a.rate_pct + '%'}</td><td>${esc(a.note || '')}</td>
+      <td>${isAdmin() ? `<button class="btn ghost" data-agdel="${a.customer_id}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">None yet</td></tr>'}</table>
+    ${isAdmin() ? `<div class="row" style="margin-top:8px"><input id="agQ" placeholder="Find a customer to add, e.g. Lonely Sock" style="max-width:320px"><input id="agR" placeholder="Commission %" style="width:110px"><span id="agL"></span></div>` : ''}</div>`;
+  $('#ckW').onchange = () => { location.hash = `#/marketing/checks/${$('#ckW').value}`; };
   const hide = () => el.querySelectorAll('#ckT tr[data-ok]').forEach(tr => tr.hidden = ($('#ckSer').checked && tr.dataset.onlyUnknown === '1') || ($('#ckOk').checked && tr.dataset.ok === '1'));
   $('#ckSer').onchange = hide; $('#ckOk').onchange = hide; hide();
-  const saveRv = async i => { const f = flagged[i], outcome = el.querySelector(`[data-rv="${i}"]`).value, note = el.querySelector(`[data-rn="${i}"]`).value.trim();
-    const q = outcome ? sb.from('discount_reviews').upsert({ org_id: S.org.id, receipt: f.receipt, discount_name: f.discount_name, outcome, note: note || null, reviewed_by: S.user.id, reviewed_email: S.user.email, reviewed_at: new Date().toISOString() })
-      : sb.from('discount_reviews').delete().eq('receipt', f.receipt).eq('discount_name', f.discount_name);
-    const { error } = await q; if (error) alert(error.message); };
-  el.querySelectorAll('[data-rv]').forEach(x => x.onchange = () => saveRv(+x.dataset.rv));
-  el.querySelectorAll('[data-rn]').forEach(x => x.onchange = () => { const sel = el.querySelector(`[data-rv="${x.dataset.rn}"]`); if (!sel.value) sel.value = 'checking'; saveRv(+x.dataset.rn); });
+  ckWireReviews(el, flagged);
+  el.querySelectorAll('[data-agdel]').forEach(bn => bn.onclick = async () => { if (!confirm('Put this customer back into the discount checks?')) return;
+    const { error } = await sb.from('discount_agencies').delete().eq('org_id', S.org.id).eq('customer_id', bn.dataset.agdel); if (error) alert(error.message); else ckMain(el, weeks); });
+  const q = $('#agQ'); if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const s = q.value.trim(); if (s.length < 3) { $('#agL').innerHTML = ''; return; }
+    const { data: cs } = await sb.from('customers').select('id, full_name').eq('org_id', S.org.id).ilike('full_name', `%${s}%`).limit(8);
+    $('#agL').innerHTML = (cs || []).map(c => `<button class="btn ghost" data-agadd="${c.id}">+ ${esc(c.full_name)}</button>`).join(' ') || '<span class="mu">no match</span>';
+    $('#agL').querySelectorAll('[data-agadd]').forEach(bn => bn.onclick = async () => { const r = parseFloat($('#agR').value);
+      const { error } = await sb.from('discount_agencies').insert({ org_id: S.org.id, customer_id: bn.dataset.agadd, rate_pct: isNaN(r) ? null : r, note: 'Agency commission' });
+      if (error) alert(error.message); else ckMain(el, weeks); }); }, 300); }; }
+}
+
+// one report category, full page: search, filters, print, each order opens its own page
+async function ckCategory(el, cat, weeks) {
+  const { from, to } = ckRange(weeks);
+  const qs = new URLSearchParams((location.hash.split('?')[1]) || '');
+  const { data: d, error } = await sb.rpc('discount_checks', { p_org: S.org.id, p_from: from, p_to: to });
+  if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const all = (d?.flagged || []).filter(f => ckIn(f, cat));
+  const uniq = k => [...new Set(all.map(f => f[k]).filter(Boolean))].sort();
+  el.innerHTML = `<div class="card"><h2><select id="cgC">${Object.entries(CK_CATS).map(([k, v]) => `<option value="${k}" ${k === cat ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+      <small>paid in the last ${ckWeeksSel('cgW', weeks)} · ${fmtD(from)} to ${fmtD(to)}</small>
+      <button class="btn noprint" style="float:right" onclick="window.print()">Print</button></h2>
+    <p class="note">${CK_CATS[cat][2]}. Agency customers on a commission discount are left out.</p>
+    <div class="row noprint" style="flex-wrap:wrap;gap:8px">
+      <input id="cgQ" placeholder="Search order, customer, staff, discount" value="${esc(qs.get('q') || '')}" style="min-width:260px">
+      <select id="cgS"><option value="">All stores</option>${uniq('store').map(s => `<option>${esc(s)}</option>`).join('')}</select>
+      <select id="cgE"><option value="">All staff</option>${uniq('employee').map(s => `<option ${s === qs.get('staff') ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <select id="cgO"><option value="">Any outcome</option><option value="none">Not checked</option>${Object.entries(ckOutTxt).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+      <label style="margin:0"><input type="checkbox" id="cgU"> Hide "customer not matched yet" only</label></div>
+    <div class="grid g4" id="cgTot" style="margin:10px 0"></div>
+    <p class="printonly" id="cgP"></p>
+    <div class="scroll"><table id="cgT"><tr><th>Order date</th><th>Store</th><th>Order</th><th>Discount</th><th>Off</th><th>Full price</th><th>%</th><th>Staff</th><th>Taken in by</th><th>Collected by</th><th>Customer</th><th>Last order before</th><th>Why</th><th>What you found</th></tr>
+    ${all.map((f, i) => `<tr data-i="${i}"><td>${fmtD(f.date)}</td><td>${esc(f.store)}</td><td>${ckOrderLink(f.receipt, f.order_no)}</td><td>${esc(f.discount_name)}</td>
+      <td>${money(f.discount, 2)}</td><td>${money(f.full_price, 2)}</td><td>${f.pct ?? '–'}%</td><td>${esc(f.employee || '')}</td><td>${esc(f.taken_by || '')}</td><td>${esc(f.collected_by || '')}</td>
+      <td>${f.customer_id ? `<a target="_blank" rel="noopener" href="#/customer/${f.customer_id}">${esc(f.customer || '')}</a>` : '<span class="mu">not matched</span>'}</td><td>${f.prev_order ? fmtD(f.prev_order) : '<span class="mu">–</span>'}</td>
+      <td>${ckChips(f)}</td>${ckReviewCell(f, i)}</tr>`).join('') || '<tr><td colspan="14" class="mu">Nothing in this category for the period</td></tr>'}
+    </table></div><p class="note noprint">Click an order number for everything on that order: the services, who took it in and collected it, the customer's earlier orders and other discounts.</p></div>`;
+  const go = () => { location.hash = `#/marketing/checks/${$('#cgC').value}/${$('#cgW').value}`; };
+  $('#cgC').onchange = go; $('#cgW').onchange = go;
+  const filter = () => {
+    const s = $('#cgQ').value.trim().toLowerCase(), st = $('#cgS').value, em = $('#cgE').value, oc = $('#cgO').value, hu = $('#cgU').checked;
+    const shown = [];
+    el.querySelectorAll('#cgT tr[data-i]').forEach(tr => { const f = all[+tr.dataset.i];
+      const txt = [f.order_no, f.customer, f.employee, f.taken_by, f.collected_by, f.discount_name, f.store, f.note].join(' ').toLowerCase();
+      const ok = (!s || txt.includes(s)) && (!st || f.store === st) && (!em || f.employee === em) && (!oc || (oc === 'none' ? !f.outcome : f.outcome === oc))
+        && !(hu && f.flags.length === 1 && f.flags[0] === 'customer_unknown');
+      tr.hidden = !ok; if (ok) shown.push(f); });
+    const sum = k => shown.reduce((a, f) => a + (+f[k] || 0), 0), mis = shown.filter(f => f.outcome === 'misuse');
+    $('#cgTot').innerHTML = `<div class="tile"><div class="l">Orders</div><div class="v">${num(shown.length)}</div></div>
+      <div class="tile"><div class="l">$ off</div><div class="v">${money(sum('discount'), 2)}</div></div>
+      <div class="tile"><div class="l">Still to check</div><div class="v">${num(shown.filter(f => !f.outcome).length)}</div></div>
+      <div class="tile"><div class="l">Confirmed misuse</div><div class="v ${mis.length ? 'dn' : ''}">${num(mis.length)} · ${money(mis.reduce((a, f) => a + +f.discount, 0), 2)}</div></div>`;
+    $('#cgP').textContent = [st && 'Store: ' + st, em && 'Staff: ' + em, oc && 'Outcome: ' + (oc === 'none' ? 'not checked' : ckOutTxt[oc]), s && 'Search: ' + s, `Printed ${new Date().toLocaleDateString('en-AU')}`].filter(Boolean).join(' · ');
+  };
+  ['cgQ', 'cgS', 'cgE', 'cgO', 'cgU'].forEach(id => { $('#' + id).oninput = filter; $('#' + id).onchange = filter; });
+  filter();
+  ckWireReviews(el, all);
+  el.querySelectorAll('[data-rv]').forEach(x => x.addEventListener('change', () => setTimeout(filter, 300)));
+}
+
+// one order: its discounts and why each was flagged, services as taken in, customer history
+async function ckOrder(el, receipt) {
+  const { data: d, error } = await sb.rpc('discount_order', { p_org: S.org.id, p_receipt: receipt });
+  if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const ds = d?.discounts || [];
+  if (!ds.length) { el.innerHTML = `<div class="card"><h2>Order not found</h2><p class="note">This order has no discount loaded, or its customer is an agency on a commission discount.</p></div>`; return; }
+  const o = ds[0], cu = d.customer;
+  const svc = d.services || [], tot = svc.reduce((a, s) => a + (+s.sales || 0), 0);
+  el.innerHTML = `<div class="card"><h2>Order ${esc(o.order_no || '')} <small>${esc(o.store)} · ${fmtD(o.date)} · ${esc(o.status || '')}</small>
+      <span class="noprint" style="float:right"><a class="btn ghost" href="${POS_RECEIPT}${esc(receipt)}" target="_blank" rel="noopener">Open in My Clean POS</a> <button class="btn" onclick="window.print()">Print</button></span></h2>
+    <div class="grid g4" style="margin:10px 0">
+      <div class="tile"><div class="l">Customer</div><div class="v" style="font-size:18px">${cu ? `<a href="#/customer/${cu.id}" target="_blank" rel="noopener">${esc(cu.name)}</a>` : '<span class="mu">not matched</span>'}</div><div class="d">${o.prev_order ? 'previous order ' + fmtD(o.prev_order) : 'no earlier order found'}</div></div>
+      <div class="tile"><div class="l">Full price</div><div class="v">${money(o.full_price, 2)}</div><div class="d">paid ${money(o.sales, 2)} · ${num(o.pieces)} pieces</div></div>
+      <div class="tile"><div class="l">Discount</div><div class="v dn">${money(ds.reduce((a, x) => a + +x.discount, 0), 2)}</div><div class="d">${ds.length > 1 ? ds.length + ' discounts' : o.pct + '% off'}</div></div>
+      <div class="tile"><div class="l">Staff</div><div class="v" style="font-size:18px">${esc(o.employee || '?')}</div><div class="d">taken in by ${esc(o.taken_by || '?')} · collected by ${esc(o.collected_by || '?')}</div></div></div></div>
+
+  <div class="card"><h2>Discounts on this order</h2><div class="scroll"><table id="coD"><tr><th>Discount</th><th>Type</th><th>Off</th><th>%</th><th>At drop-off</th><th>The rule</th><th>Why it was flagged</th><th>What you found</th></tr>
+    ${ds.map((x, i) => `<tr><td><b>${esc(x.discount_name)}</b></td><td>${esc(x.purpose || 'unsorted')}</td><td>${money(x.discount, 2)}</td><td>${x.pct ?? '–'}%</td>
+      <td>${x.intake_known ? money(x.intake_discount || 0, 2) : '<span class="mu">not known</span>'}</td>
+      <td class="mu">${[x.max_pct != null && `up to ${x.max_pct}%`, x.max_amount != null && `up to ${money(x.max_amount, 2)}`, x.expected_pct != null && `set at ${x.expected_pct}%`, x.min_order != null && `min order ${money(x.min_order, 2)}`, x.min_gap_days != null && `${x.min_gap_days} days since last order`].filter(Boolean).join(' · ') || 'no rule set'}</td>
+      <td>${x.flags.length ? x.flags.map(f => `<div>${ckChips({ flags: [f] })} ${esc(ckWhy(f, x))}</div>`).join('') : '<span class="mu">nothing flagged</span>'}</td>${ckReviewCell(x, i)}</tr>`).join('')}
+  </table></div></div>
+
+  <div class="card"><h2>Services on the order <small>as taken in (Sales Incoming by service and order)</small></h2><div class="scroll"><table>
+    <tr><th>Service</th><th>Pieces</th><th>Price</th><th>Discount at drop-off</th><th>Taken in</th><th>Taken in by</th><th>Collected by</th><th>Status</th></tr>
+    ${svc.map(s => `<tr><td>${esc(s.service)}</td><td>${num(s.pieces)}</td><td>${money(s.sales, 2)}</td><td>${s.discount == null ? '<span class="mu">–</span>' : money(s.discount, 2)}</td><td>${fmtD(s.date)} ${s.time ? fmtTime(s.time) : ''}</td><td>${esc(s.taken_by || '')}</td><td>${esc(s.collected_by || '')}</td><td>${esc(s.status || '')}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="mu">This order isn\'t in the service uploads yet</td></tr>'}
+    ${svc.length > 1 ? `<tr><td><b>Total</b></td><td>${num(svc.reduce((a, s) => a + (+s.pieces || 0), 0))}</td><td><b>${money(tot, 2)}</b></td><td colspan="5"></td></tr>` : ''}
+  </table></div></div>
+
+  ${cu ? `<div class="card"><h2>${esc(cu.name)}: orders in the 180 days before</h2><div class="scroll"><table><tr><th>Date</th><th>Store</th><th>Sales</th><th>Pieces</th><th>Status</th></tr>
+    ${(d.orders_before || []).map(r => `<tr><td>${fmtD(r.date)}</td><td>${esc(r.store)}</td><td>${money(r.sales, 2)}</td><td>${num(r.pieces)}</td><td>${esc(r.status || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">None</td></tr>'}</table></div></div>
+  <div class="card"><h2>Other discounts this customer has had <small>last 12 months</small></h2><div class="scroll"><table><tr><th>Date</th><th>Order</th><th>Discount</th><th>Off</th><th>Staff</th><th>Flags</th></tr>
+    ${(d.other_discounts || []).map(r => `<tr><td>${fmtD(r.date)}</td><td>${ckOrderLink(r.receipt, r.order_no)}</td><td>${esc(r.discount_name)}</td><td>${money(r.discount, 2)}</td><td>${esc(r.employee || '')}</td><td>${r.flags.length ? ckChips(r) : '<span class="mu">–</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">None</td></tr>'}</table></div>
+    ${isAdmin() ? `<p class="note noprint">Is this customer an agency on a commission discount? <button class="btn ghost" id="coAg">Mark as agency and leave out of the checks</button></p>` : ''}</div>` : ''}`;
+  ckWireReviews(el, ds, () => receipt);
+  const b = $('#coAg'); if (b) b.onclick = async () => { const r = prompt('Commission % for this agency (leave blank if not sure):', o.pct ?? '');
+    if (r === null) return; const v = parseFloat(r);
+    const { error } = await sb.from('discount_agencies').insert({ org_id: S.org.id, customer_id: cu.id, rate_pct: isNaN(v) ? null : v, note: 'Agency commission' });
+    if (error) alert(error.message); else { b.replaceWith(Object.assign(document.createElement('b'), { textContent: 'Marked as an agency. Its orders are now left out of the checks.' })); } };
 }
 
 /* ---------- the weekly marketing results report (same as the Monday email) ---------- */
