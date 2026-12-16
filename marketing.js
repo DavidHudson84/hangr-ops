@@ -233,6 +233,7 @@ async function mkCampaigns(el) {
       <p class="note" style="align-self:flex-end;margin:0 0 6px">Blank date = the day you approve it. Blank time = 10am, or straight away if 10am has passed. Texts only go between ${(S.sms?.quiet_start || '09:00').slice(0, 5)} and ${(S.sms?.quiet_end || '19:00').slice(0, 5)}, Melbourne time. Nothing goes until you approve it.</p></div>
     <div id="cMix"></div>
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="cPrev">Preview</button><input id="cTestMob" value="${esc(S.sms?.test_mobile || '')}" placeholder="04xx xxx xxx" style="width:140px" title="Mobile for the test text"><button class="btn ghost" id="cTest">Send a test</button><button class="btn" id="cMake">Create for approval</button><button class="btn ghost" id="cStop" style="display:none">Stop editing</button><span id="cMsg" class="note"></span></div>
+    <div id="cPv"></div>
     <p class="note">Blank boxes mean everyone. Average ticket is the customer's spend per order over the last 12 months (lifetime if they haven't ordered this year). Account customers, opt-outs, do-not-contact and anyone already at 2 marketing texts this month are left out. 10% are held back to measure results.</p></div>
   <div class="card"><h2>Campaigns</h2><div class="scroll"><table><tr><th>Created</th><th>Name</th><th>Message</th><th>Sending to</th><th>Status</th><th></th></tr>
     ${(camps || []).map(c => `<tr><td>${new Date(c.created_at).toLocaleDateString('en-AU')}</td><td>${esc(c.name)}${c.kind === 'announcement' ? ' <span class="chip">announcement</span>' : ''}${c.starts_on || c.send_time ? `<div class="mu" style="font-size:12px">goes out ${c.starts_on ? fmtD(c.starts_on) : 'on approval day'}${c.send_time ? ' at ' + fmtTime(c.send_time) : ''}${c.program_id ? ' · yearly' : ''}</div>` : ''}</td><td style="white-space:normal;text-align:left;max-width:380px">${esc(c.body || '')}<div class="mu" style="font-size:12px">${smsInfo(c.body)}</div></td><td>${reach(c)}</td><td>${statusChip(c.status)}</td>
@@ -246,7 +247,17 @@ async function mkCampaigns(el) {
     if ($('#cTag').value) o.service_tag = $('#cTag').value; return o; };
   serviceMixCard($('#cMix'));
   $('#cBody').oninput = () => { $('#cCnt').textContent = smsInfo($('#cBody').value); };
-  $('#cPrev').onclick = async () => { const { data, error } = await sb.rpc('campaign_preview', { p_org: S.org.id, p_filters: filt(), p_body: $('#cBody').value }); $('#cMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : `${num(data.recipients)} customers · ${data.segments} SMS each · about ${money(data.est_cost, 2)}. Sample: “${esc(data.sample)}”`; };
+  $('#cPrev').onclick = async () => {
+    if (!$('#cBody').value.trim()) { $('#cMsg').textContent = 'Type a message first.'; return; }
+    $('#cPv').innerHTML = '<p class="note">Working out who gets it…</p>';
+    const { data, error } = await sb.rpc('campaign_preview', { p_org: S.org.id, p_filters: filt(), p_body: $('#cBody').value });
+    if (error) { $('#cPv').innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+    $('#cPv').innerHTML = `<div class="card alert" style="margin-top:10px"><b>Preview</b>
+      <p style="margin:6px 0"><b>${num(data.recipients)}</b> customers${data.held_back ? ` (${num(data.held_back)} of them held back to measure results)` : ''} · ${data.segments} SMS each · about <b>${money(data.est_cost, 2)}</b></p>
+      <div style="white-space:pre-wrap;background:var(--paper);border-radius:14px;padding:10px 14px;max-width:380px;font-size:14px">${esc(data.sample)}</div>
+      <p class="note" style="margin:6px 0 0">Shown for a customer called Sarah at Albert Park. This is what lands on their phone.</p></div>`;
+    $('#cPv').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
   $('#cMake').onclick = async () => {
     if (!$('#cName').value.trim() || !$('#cBody').value.trim()) { $('#cMsg').textContent = 'Give it a name and a message.'; return; }
     const tm = $('#cTime').value, ws = (S.sms?.quiet_start || '09:00').slice(0, 5), we = (S.sms?.quiet_end || '19:00').slice(0, 5);
