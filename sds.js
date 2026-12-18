@@ -4,7 +4,7 @@
    using the product), Products, Suppliers, Renewals (five-year clock), Coverage (who uses the library; Hangr only,
    never shown to a business: decision 19). Route #/work/sds/<tab>. */
 
-const SDS_TABS = [['check', 'To check'], ['products', 'Products'], ['suppliers', 'Suppliers'], ['due', 'Renewals'], ['coverage', 'Coverage']];
+const SDS_TABS = [['check', 'To check'], ['products', 'Products'], ['suppliers', 'Suppliers'], ['due', 'Renewals'], ['reminders', 'Reminders and mail'], ['coverage', 'Coverage']];
 const SDS_FIELDS = [['version', 'Version'], ['issued', 'Issued'], ['signal_word', 'Signal word'], ['hazards', 'Hazards'], ['ppe', 'PPE'],
   ['first_aid', 'First aid'], ['dg_class', 'DG class'], ['un_number', 'UN number'], ['packing_group', 'Packing group']];
 const SDS_ST = { live: ['Live', 'ok'], awaiting_sds: ['Waiting for a sheet', 'warn'], withdrawn: ['Withdrawn', ''] };
@@ -27,20 +27,20 @@ async function wkSds(el, tab) {
   if (!S.platform) { el.innerHTML = '<div class="card">Only Hangr sees the SDS library workroom.</div>'; return; }
   if (!SDS_TABS.some(t => t[0] === tab)) tab = 'check';
   let w;
-  try { w = await sdsRpc('sds_work'); } catch (e) { return mkErr(el, e); }
-  const n = { check: w.pending.length + w.submissions.length, due: w.due.length };
+  try { const [a, x] = await Promise.all([sdsRpc('sds_work'), sdsRpc('sds_work_extra')]); w = a; w.x = x; } catch (e) { return mkErr(el, e); }
+  const n = { check: w.pending.length + w.submissions.length + w.x.inbox.length, due: w.due.length };
   el.innerHTML = `<div class="row noprint" style="margin-bottom:12px"><div class="seg">${SDS_TABS.map(([k, t]) =>
       `<button class="${k === tab ? 'on' : ''}" data-t="${k}">${t}${n[k] ? ` (${n[k]})` : ''}</button>`).join('')}</div></div><div id="sdsb"></div>`;
   el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { location.hash = `#/work/sds/${b.dataset.t}`; });
   const box = $('#sdsb');
-  try { await ({ check: sdsCheck, products: sdsProducts, suppliers: sdsSuppliers, due: sdsDue, coverage: sdsCoverage })[tab](box, w, el); }
+  try { await ({ check: sdsCheck, products: sdsProducts, suppliers: sdsSuppliers, due: sdsDue, reminders: sdsReminders, coverage: sdsCoverage })[tab](box, w, el); }
   catch (e) { mkErr(box, e); }
 }
 const sdsReload = (el, tab) => wkSds(el, tab);
 
 /* ── To check ─────────────────────────────────────────────────────────────── */
 function sdsCheck(box, w, el) {
-  if (!w.pending.length && !w.submissions.length) {
+  if (!w.pending.length && !w.submissions.length && !w.x.inbox.length) {
     box.innerHTML = '<div class="card"><p class="note">Nothing to check. New sheets loaded by script, the monthly supplier check or sds@hangr.au land here as pending, and so does anything a business sends in.</p></div>';
     return;
   }
@@ -80,6 +80,7 @@ function sdsCheck(box, w, el) {
       <div class="row" style="margin-top:8px"><input data-why placeholder="reply or reason" style="flex:1;min-width:200px">
         <button class="btn ghost" data-done>Close as dealt with</button><button class="btn ghost" data-rej>Reject</button></div>
       <p class="note" data-msg></p></div>`).join('')
+    + sdsInboxCards(w)
     + `<datalist id="sdsProdList">${w.products.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>`;
 
   box.querySelectorAll('[data-v]').forEach(card => {
@@ -114,6 +115,113 @@ function sdsCheck(box, w, el) {
       try { await sdsRpc('sds_work_submission_close', { p_id: id, p_status: st, p_note: why || null }); sdsReload(el, 'check'); } catch (e) { msg(e.message); }
     };
     q('[data-done]').onclick = close('accepted'); q('[data-rej]').onclick = close('rejected');
+  });
+  sdsInboxWire(box, w, el);
+}
+
+/* ── Mail to sds@hangr.au and the monthly supplier check, waiting for Hangr ─ */
+const SDS_KIND = { unmatched: ['Unknown sender', 'bad'], new_product: ['New product?', 'warn'], not_newer: ['Not newer', ''], reply: ['Reply, no sheet', 'brass'] };
+function sdsInboxCards(w) {
+  return w.x.inbox.map(i => {
+    const ex = i.extracted || {}, [kt, kc] = SDS_KIND[i.kind] || [i.kind, ''];
+    const sup = w.suppliers.find(s => s.id === i.supplier_id);
+    const asked = i.open_request;
+    return `<div class="card" data-i="${i.id}" style="margin-bottom:14px">
+      <h2><span class="chip ${kc}">${kt}</span> ${esc(i.supplier || i.from_email || 'Supplier website')} <span class="note">${mkWhen(i.received_at || i.created_at)}</span></h2>
+      ${i.subject ? `<p class="note">Email: ${esc(i.from_email || '')} · “${esc(i.subject)}”</p>` : i.inbound_id ? '' : '<p class="note">Found by the monthly supplier check.</p>'}
+      ${i.note ? `<p style="white-space:pre-wrap">${esc(i.note)}</p>` : ''}
+      ${i.file_path ? `<p>${esc(i.file_name || 'Sheet')}${ex.product_name ? ` · the sheet says <b>${esc(ex.product_name)}</b>` : ''}${ex.issued ? `, issued ${mkDay(ex.issued)}` : ''}${ex.version ? `, version ${esc(ex.version)}` : ''}</p>
+        <div class="row"><button class="btn ghost" data-open>Open the sheet</button></div>
+        <div class="row" style="margin-top:8px"><select data-sup>${w.suppliers.map(s => `<option value="${esc(s.slug)}" ${sup && s.id === sup.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+          <input data-prod list="sdsProdList" value="${esc(i.product || ex.product_name || '')}" placeholder="Library product" style="min-width:220px">
+          <input type="date" data-iss value="${esc(ex.issued || '')}" title="Issue date on the sheet"><input data-ver value="${esc(ex.version || '')}" placeholder="Version" style="width:80px">
+          <button class="btn" data-take>Take into the library</button></div>
+        <p class="note">Taking it in adds it to check above, with what was read from the sheet filled in. A product name not in the library makes a new product. Unknown sender? Add their email domain on Suppliers so next time it matches.</p>` : ''}
+      ${i.kind === 'reply' && asked ? `<p class="note">Last asked ${mkDay(asked.sent_at)} for: ${(asked.products || []).map(esc).join(', ')}.</p>
+        <div class="row"><button class="btn" data-same>No change confirmed</button><span class="note">Records that ${esc(i.supplier || 'the supplier')} says those sheets are still current, which restarts their five-year clock.</span></div>` : ''}
+      <div class="row" style="margin-top:8px"><input data-why placeholder="note (optional)" style="flex:1;min-width:200px">
+        <button class="btn ghost" data-done>Dealt with</button><button class="btn ghost" data-ign>Ignore</button></div>
+      <p class="note" data-msg></p></div>`;
+  }).join('');
+}
+function sdsInboxWire(box, w, el) {
+  box.querySelectorAll('[data-i]').forEach(card => {
+    const id = card.dataset.i, it = w.x.inbox.find(i => i.id === id), q = s => card.querySelector(s), msg = t => { q('[data-msg]').textContent = t; };
+    q('[data-open]') && (q('[data-open]').onclick = async () => { try { window.open((await sdsFn({ action: 'inbox_sign', item: id })).url, '_blank'); } catch (e) { msg(e.message); } });
+    q('[data-take]') && (q('[data-take]').onclick = async () => {
+      try {
+        if (!q('[data-prod]').value.trim()) throw new Error('Name the library product.');
+        await sdsFn({ action: 'inbox_accept', item: id, supplier: q('[data-sup]').value, product: q('[data-prod]').value.trim(),
+          issued: q('[data-iss]').value || null, version: q('[data-ver]').value.trim() || null });
+        sdsReload(el, 'check');
+      } catch (e) { msg(e.message); }
+    });
+    q('[data-same]') && (q('[data-same]').onclick = async () => {
+      try {
+        const n = await sdsRpc('sds_work_no_change', { p_supplier: it.supplier_id, p_products: it.open_request.product_ids, p_item: id });
+        msg(`Recorded for ${n} sheet${n === 1 ? '' : 's'}.`); setTimeout(() => sdsReload(el, 'check'), 900);
+      } catch (e) { msg(e.message); }
+    });
+    const close = st => async () => { try { await sdsRpc('sds_inbox_set', { p_id: id, p_status: st, p_note: q('[data-why]').value.trim() || null }); sdsReload(el, 'check'); } catch (e) { msg(e.message); } };
+    q('[data-done]').onclick = close('done'); q('[data-ign]').onclick = close('ignored');
+  });
+}
+
+/* ── Reminders and mail ───────────────────────────────────────────────────── */
+async function sdsReminders(box, w, el) {
+  const st = w.x.settings;
+  const plan = await sdsRpc('sds_reminders_plan', { p_supplier: null, p_force: false });
+  const MODES = [['off', 'Off'], ['test', 'Test (to the test address only)'], ['live', 'Live (to suppliers)']];
+  box.innerHTML = `<div class="card"><h2>Supplier reminders</h2>
+      <p class="note">On weekdays at 9am, while this is Live, each supplier with sheets due gets one email from Hangr &lt;sds@hangr.au&gt;: at most one a fortnight, and each product is asked about three times before it's sent to you to chase. Replies come back to sds@hangr.au and land in To check. In Test, nothing goes out by itself; Send now sends to the test address only.</p>
+      <div class="row"><label>Sending<select id="rmMode">${MODES.map(([k, t]) => `<option value="${k}" ${st.reminders_mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label style="flex:1">Test address (also gets “no reply” alerts)<input id="rmTo" type="email" value="${esc(st.test_to || '')}"></label>
+        <label><input type="checkbox" id="rmAck" ${st.ack_on ? 'checked' : ''}> Thank suppliers when sheets arrive</label>
+        <button class="btn" id="rmSave">Save</button></div><p class="note" id="rmMsg"></p></div>
+    <div class="card scroll" style="margin-top:14px"><h2>Who would be asked</h2>
+      <table><tr><th>Supplier</th><th>Sheets to ask for</th><th>To</th><th>Last asked</th><th>Ready</th><th></th></tr>
+      ${plan.map(p => `<tr data-p="${p.supplier_id}"><td>${esc(p.supplier)}</td>
+        <td>${p.ask.map(a => `${esc(a.product)} <span class="note">(${esc(a.reason)}${a.round > 1 ? `, ask ${a.round}` : ''})</span>`).join('<br>')}${p.escalate.length ? `<div><span class="chip bad">Chase by phone</span> ${p.escalate.map(e => esc(e.product)).join(', ')}</div>` : ''}</td>
+        <td>${esc(p.to || '')}</td><td>${p.last_sent ? mkDay(p.last_sent) : ''}</td>
+        <td>${p.can_send ? '<span class="chip ok">Yes</span>' : `<span class="chip">${!p.reminders_on ? 'Reminders off' : !p.to ? 'No address' : 'Asked recently'}</span>`}</td>
+        <td><button class="btn ghost" data-pv>Preview</button> <button class="btn ghost" data-send ${p.ask.length ? '' : 'disabled'}>Send now</button></td></tr>`).join('') || '<tr><td colspan="6" class="mu">No supplier has sheets due.</td></tr>'}</table>
+      <div id="rmPv"></div></div>
+    <div class="card scroll" style="margin-top:14px"><h2>Mail to sds@hangr.au</h2>
+      <table><tr><th>Received</th><th>From</th><th>Supplier</th><th>Subject</th><th>Sheets</th><th>What happened</th></tr>
+      ${w.x.mail.map(m => `<tr><td>${mkWhen(m.received_at)}</td><td>${esc(m.from_email || '')}</td><td>${esc(m.supplier || '')}</td><td>${esc(m.subject || '')}</td><td>${m.attachments}</td><td>${esc(m.outcome || '')}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="mu">Nothing yet. sds@hangr.au receives once the hangr.au mail record is added (see the hangr-ops CLAUDE.md).</td></tr>'}</table></div>
+    <div class="card scroll" style="margin-top:14px"><h2>Monthly check of supplier SDS pages</h2>
+      <p class="note">On the 1st of each month Hangr reads each supplier page set to “Check their SDS page” and brings in any sheet that's new or changed for you to check. Run it now from GitHub: hangr-workers, Actions, SDS supplier check.</p>
+      ${w.x.watch.map(s => `<h3>${esc(s.supplier)} <span class="note">${s.last_checked_at ? 'checked ' + mkWhen(s.last_checked_at) : 'not checked yet'}</span></h3>
+        <table><tr><th>Sheet</th><th>Product</th><th>Result</th></tr>${(s.findings || []).map(f => `<tr><td><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title || f.url)}</a></td><td>${esc(f.product || '')}</td>
+          <td><span class="chip ${f.status === 'queued' || f.status === 'new' ? 'warn' : f.status === 'same' ? 'ok' : ''}">${esc({ same: 'Same as ours', queued: 'New sheet to check', new: 'Needs a look', ignored: 'Not a safety data sheet', loaded: 'Loaded' }[f.status] || f.status)}</span></td></tr>`).join('') || '<tr><td colspan="3" class="mu">Nothing changed at the last check.</td></tr>'}</table>`).join('') || '<p class="mu">No supplier page is watched.</p>'}
+    </div>`;
+  $('#rmSave').onclick = async () => {
+    try {
+      const mode = $('#rmMode').value;
+      if (mode === 'live' && !confirm('Switch supplier reminders to Live? Suppliers with sheets due will be emailed from sds@hangr.au, starting next weekday at 9am.')) return;
+      await sdsRpc('sds_work_settings_set', { p: { reminders_mode: mode, test_to: $('#rmTo').value.trim(), ack_on: $('#rmAck').checked } });
+      sdsReload(el, 'reminders');
+    } catch (e) { $('#rmMsg').textContent = e.message; }
+  };
+  box.querySelectorAll('[data-p]').forEach(r => {
+    const sid = r.dataset.p;
+    r.querySelector('[data-pv]').onclick = async () => {
+      try {
+        const out = (await sdsFn({ action: 'reminders_send', supplier_id: sid, preview: true })).results || [];
+        $('#rmPv').innerHTML = out.map(o => `<div class="card" style="margin-top:12px"><p class="note">To ${esc(o.to || '')}</p><p><b>${esc(o.subject || '')}</b></p><pre style="white-space:pre-wrap;font:inherit">${esc(o.text || '')}</pre></div>`).join('') || '<p class="mu">Nothing to ask this supplier.</p>';
+      } catch (e) { $('#rmPv').textContent = e.message; }
+    };
+    r.querySelector('[data-send]').onclick = async () => {
+      const where = st.reminders_mode === 'live' ? 'the supplier' : st.reminders_mode === 'test' ? `the test address (${st.test_to || 'not set'})` : null;
+      if (!where) return alert('Sending is Off. Set it to Test or Live first.');
+      if (!confirm(`Send this reminder now to ${where}?`)) return;
+      try {
+        const r2 = await sdsFn({ action: 'reminders_send', supplier_id: sid });
+        alert((r2.results || []).map(o => o.error ? `${o.supplier}: ${o.error}` : o.sent_to ? `Sent to ${o.sent_to}` : `${o.supplier}: ${o.skipped || 'nothing sent'}`).join('\n') || r2.skipped || 'Nothing sent.');
+        sdsReload(el, 'reminders');
+      } catch (e) { alert(e.message); }
+    };
   });
 }
 
@@ -195,7 +303,7 @@ function sdsSuppliers(box, w, el) {
         <td>${s.reminders_on ? '<span class="chip ok">On</span>' : 'Off'}</td>
         <td>${s.requests.length ? `${mkDay(s.requests[0].sent_at)} <span class="chip">${esc(s.requests[0].status)}</span>` : ''}</td></tr>`).join('')}</table></div>
     <div class="row" style="margin-top:10px"><button class="btn ghost" id="ssNew">Add a supplier</button></div>
-    <p class="note">Reminder emails to suppliers (from Hangr, day 0, 14 and 28) and the monthly check of supplier SDS pages aren't switched on yet. Reminders stay off until David has read the wording.</p>
+    <p class="note">Reminder emails and the switch that turns them on are on Reminders and mail. “Check their SDS page” suppliers are read on the 1st of each month.</p>
     <div id="ssF"></div>`;
   const form = s => {
     const x = s || { email_domains: [] };
