@@ -480,6 +480,29 @@
         return { periods, flagged, by_employee, store_norms };
       },
 
+      // one order behind a discount check (17 Dec 2026): opens from the flagged lists in a new window
+      discount_order: ({ p_receipt }) => {
+        const all = discountRows('2000-01-01', isoOf(ASOF + 7)), hit = all.filter(x => x.o.id === p_receipt);
+        if (!hit.length) return { discounts: [], customer: null, services: [], orders_before: [], other_discounts: [] };
+        const { o } = hit[0], rules = Object.fromEntries(T.discount_types.map(d => [d.name, d]));
+        const emp = id => { const e = M.STAFF_BY_ID[id]; return e ? e.name.split(' ')[0] + ' ' + e.name.split(' ')[1][0] : null; };
+        const discounts = hit.map(x => { const R = rules[x.o.dname] || {}; return { date: isoOf(o.d), store: o.st.name, order_no: o.no, status: 'Collected', full_price: x.full, sales: r2(o.sales), pieces: o.pieces, pct: x.pct, employee: x.emp, taken_by: x.emp, collected_by: emp(o.emp), prev_order: x.prev != null ? isoOf(x.prev) : null,
+          discount_name: x.o.dname, purpose: x.purpose, discount: r2(x.o.discount), intake_known: true, intake_discount: x.flags.includes('added_later') ? 0 : r2(x.o.discount), max_pct: R.max_pct ?? null, max_amount: R.max_amount ?? null, expected_pct: R.expected_pct ?? null, min_order: R.min_order ?? null, min_gap_days: R.min_gap_days ?? null,
+          flags: x.flags, outcome: x.rv?.outcome || null, note: x.rv?.note || null }; });
+        const cu = o.unknownCustomer ? null : o.cust;
+        const services = o.lines.map(l => ({ service: SERVICES[l.svc].name, pieces: l.pieces, sales: r2(l.sales), discount: null, date: isoOf(o.d), time: o.time, taken_by: emp(o.emp), collected_by: emp(o.emp), status: 'Collected' }));
+        const orders_before = cu ? ordersOf(cu.id).filter(x => x.d < o.d && x.d >= o.d - 180).sort((a, b) => b.d - a.d).map(x => ({ date: isoOf(x.d), store: x.st.name, sales: r2(x.sales), pieces: x.pieces, status: 'Collected' })) : [];
+        const other_discounts = cu ? all.filter(x => x.o.cust === cu && x.o.id !== p_receipt && x.o.d >= o.d - 365).sort((a, b) => b.o.d - a.o.d).map(x => ({ date: isoOf(x.o.d), receipt: x.o.id, order_no: x.o.no, discount_name: x.o.dname, discount: r2(x.o.discount), employee: x.emp, flags: x.flags })) : [];
+        return { discounts, customer: cu ? { id: cu.id, name: cu.full } : null, services, orders_before, other_discounts };
+      },
+      // WeddingDay (16 Dec 2026): a few made-up gowns on customer pages; WeddingDay itself isn't in the demo
+      customer_gowns: ({ p_customer }) => {
+        const c = CB.get(p_customer); if (!c || c.is_commercial) return [];
+        const h = M.hashStr(String(p_customer)); if (h % 113) return [];
+        const stages = ['received', 'spotted', 'cleaned', 'pressed', 'ready', 'collected'], st = stages[h % stages.length];
+        const booked = ASOF - 4 - (h % 14);
+        return [{ no: 'WD-' + (1040 + h % 60), docket: null, service: h % 2 ? 'Clean, press and box' : 'Clean and press', fulfil: 'pickup', store: storeName(c.store_id), booked: isoOf(booked), due: isoOf(booked + 21), stage: st, overdue: false, hold: null, cancelled: false, url: '#/customer/' + p_customer }];
+      },
       account_health: () => memo('acc', accountHealth),
 
       // forecast accuracy: made-up 52-week results for each series and method (the real one is logged weekly)

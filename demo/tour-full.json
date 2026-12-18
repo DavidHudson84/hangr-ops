@@ -336,8 +336,8 @@
      "block": "start"
     }
    ],
-   "say": "Automated flows run every morning: a welcome after the first visit, a nudge when someone passes their own usual gap, a win-back after six months, a reminder for work left uncollected, and a review request.",
-   "secs": 11.74
+   "say": "Automated flows run every morning: a welcome after the first visit, a nudge when someone passes their own usual gap, ten dollars off when a customer reaches ninety days, a win-back for regulars after six months, a reminder for work left uncollected, and a review request.",
+   "secs": 14.76
   },
   {
    "hash": "#/marketing/results",
@@ -403,8 +403,23 @@
      "block": "start"
     }
    ],
-   "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has eight flagged orders and averages twenty-five percent off, against twenty-one for the store.",
-   "secs": 14.9
+   "say": "Discount checks flag the orders that need a second look: a hundred percent off, discounts over the limit, or added after drop-off. By staff member, Jordan at Kangaroo Flat has five flagged orders, and Jordan's counter discounts average twenty-eight percent against twenty for the store.",
+   "secs": 15.36
+  },
+  {
+   "hash": "#/marketing/checks/order/7c1e9a40-55d3-4b8e-9f2a-d5a78d142004",
+   "wait": "h2:text=Discounts on this order",
+   "do": [
+    {
+     "pause": 400
+    },
+    {
+     "hl": "h2:text=Discounts on this order",
+     "block": "center"
+    }
+   ],
+   "say": "Click any flagged order and it's all on one page. This one of Jordan's took thirty-five percent off, where the counter discount allows twenty. Below it are the customer's earlier orders and other discounts, a place to note what you found, and a print button for the conversation.",
+   "secs": 15.24
   },
   {
    "hash": "#/admin/health",

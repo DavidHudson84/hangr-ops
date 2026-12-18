@@ -7,12 +7,12 @@
 Voice: Microsoft Edge neural TTS, en-AU-WilliamMultilingualNeural (free, Australian male).
 Run with the AIOS .venv python (edge-tts, playwright, imageio-ffmpeg). The demo must be served at BASE.
 """
-import asyncio, json, os, re, subprocess, sys, time
+import asyncio, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
-DEMO = Path(r"C:\Users\David\Documents\GitHub\hangr-ops\demo")
+DEMO = Path(__file__).resolve().parent.parent  # the repo's demo folder, on any machine
 VIDEO_DIR = DEMO.parent / "video"
-RAW = Path(os.environ.get("TOUR_RAW", r"C:\Users\David\AppData\Local\Temp\hangr-ops-tour"))
+RAW = Path(os.environ.get("TOUR_RAW", Path(tempfile.gettempdir()) / "hangr-ops-tour"))
 BASE = os.environ.get("TOUR_BASE", "http://localhost:8768/demo/")
 VOICE = "en-AU-WilliamMultilingualNeural"
 OUT = {"intro": "intro", "full": "walkthrough"}

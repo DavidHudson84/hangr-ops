@@ -130,7 +130,8 @@ main{min-width:0;overflow-x:clip}
 .btn.sm{padding:4px 10px;font-size:12.5px}
 th.sorth{cursor:pointer;user-select:none}th.sorth:hover{color:var(--ink)}
 th[data-dir="desc"]::after{content:" ▼";color:var(--brass);font-size:9px}th[data-dir="asc"]::after{content:" ▲";color:var(--brass);font-size:9px}
-@media print{#hdr,#mtop,#scrim,.noprint,#lb ~ *,.row.noprint,.ph{display:none!important}body,html{background:#fff}main{padding:0;margin:0}main > .row{display:none}.card{border:0;box-shadow:none}a{color:inherit;text-decoration:none}}
+.printonly{display:none}
+@media print{.printonly{display:inline}#hdr,#mtop,#scrim,.noprint,#lb ~ *,.row.noprint,.ph{display:none!important}body,html{background:#fff}main{padding:0;margin:0}main > .row{display:none}.card{border:0;box-shadow:none}a{color:inherit;text-decoration:none}}
 @media (max-width:900px){
   #hdr{transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.3)}
   body.navopen #hdr{transform:none}
@@ -217,12 +218,12 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 <main id="app"><p class="note">Loading…</p></main>
 
 <script src="fake-sb.js?v=a6e9a302c9"></script>
-<script src="data.js?v=84d23ca422"></script>
-<script src="rpc.js?v=aab1be930b"></script>
+<script src="data.js?v=989d4bba4e"></script>
+<script src="rpc.js?v=dde42ff13a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../shared/hangr.js?v=20261211a"></script>
-<script src="../marketing.js?v=20261211em"></script>
-<script src="../email.js?v=20261211a"></script>
+<script src="../marketing.js?v=20261217pr2"></script>
+<script src="../email.js?v=20261216wd"></script>
 <script src="../labour.js?v=20261212fx"></script>
 <script src="../roster.js?v=20261204c"></script>
 <script src="../roles.js?v=20261204a"></script>
@@ -239,7 +240,7 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 <script src="../reels.js?v=20261211a"></script>
 <script src="../infographic.js?v=20261211b"></script>
 <script type="module" src="../supabase/functions/mkt-blog/check.js?v=20261211a"></script>
-<script src="../app.js?v=20261212fx"></script>
+<script src="../app.js?v=20261218lp"></script>
 <script src="shim.js?v=8051e4d51b"></script>
 <script src="tour.js?v=b19700f7a3"></script>
 <div id="demoRibbon" aria-label="This is a demo with made-up data"><i></i>Demo · made-up data</div>

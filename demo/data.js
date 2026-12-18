@@ -484,7 +484,8 @@
     const flowDefs = {
       onboarding: mkCamp({ kind: 'flow', name: 'onboarding', template_key: messageName('welcome_1'), notes: 'Three days after a new customer\'s first visit: a welcome and 10% off their second visit within 30 days.', created_at: stamp(FLOW_FROM - 3, 11, 0), approved_at: stamp(FLOW_FROM - 1, 16, 20) }),
       lapsing: mkCamp({ kind: 'flow', name: 'lapsing', template_key: messageName('lapsing'), notes: 'When a regular goes 1.5 times their usual gap without an order: a friendly nudge, no discount.', created_at: stamp(FLOW_FROM - 3, 11, 0), approved_at: stamp(FLOW_FROM - 1, 16, 20) }),
-      winback: mkCamp({ kind: 'flow', name: 'winback', template_key: messageName('winback'), notes: 'Six months since the last order (customers who spent $150+): 25% off to come back, valid 30 days.', created_at: stamp(FLOW_FROM - 3, 11, 0), approved_at: stamp(FLOW_FROM - 1, 16, 20) }),
+      winback: mkCamp({ kind: 'flow', name: 'winback', template_key: messageName('winback'), notes: 'The first time a customer with 2 or more visits reaches 180 days without an order: one text, 25% off their next dry clean, valid 30 days. 10% held back.', created_at: stamp(FLOW_FROM - 3, 11, 0), approved_at: stamp(FLOW_FROM - 1, 16, 20) }),
+      lost: mkCamp({ kind: 'flow', name: 'lost', template_key: 'Lost customer: $10 off $30+', notes: 'The first time a retail customer reaches 90 days without an order: one text, $10 off an order of $30 or more within 30 days. 10% held back to measure it.', created_at: stamp(TODAY - 1, 15, 0), status: 'draft', approved_by: null, approved_at: null }),
       uncollected: mkCamp({ kind: 'flow', name: 'uncollected', template_key: messageName('uncollected'), notes: 'Work ready for 14 days and not collected: a reminder with the store\'s hours. Service message, not marketing.', created_at: stamp(FLOW_FROM - 3, 11, 0), approved_at: stamp(FLOW_FROM - 1, 16, 20) }),
       review: mkCamp({ kind: 'flow', name: 'review', template_key: messageName('review_request'), notes: 'Three days after a collection, for customers on their third visit or later: asks for a Google review. Once every six months at most.', created_at: stamp(FLOW_FROM - 3, 11, 0), status: 'draft', approved_by: null, approved_at: null }),
     };
@@ -1220,6 +1221,7 @@
     { const lastSeen = new Map(); for (const o of orders) { if (o.dname && o.d >= DISC_FROM) T.discount_lines.push({ o, prev: lastSeen.get(o.cust.id) ?? null }); lastSeen.set(o.cust.id, o.d); } }
     })();
     void prevOrder;
+    T.discount_agencies = []; // agency customers on a commission discount, left out of the checks (none in the demo)
     T.discount_reviews = [];
     (() => {
     {
