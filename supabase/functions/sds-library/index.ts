@@ -9,6 +9,8 @@
 //   reminders_run  pg_cron (x-hangr-cron) weekdays: one renewal email per supplier that is due (decision 14),
 //                  escalations to Hangr. Does nothing while sds.settings.reminders_mode is 'off'; 'test' sends to test_to only.
 //   reminders_send platform owner: Send reminder now for one supplier (same rules, gap ignored), or preview:true for the text.
+//   notices_digest pg_cron on the 2nd: monthly email to each business that switched it on (sameday.businesses.sds_email)
+//                  listing updated sheets its staff haven't been told about. Platform owner: digest_preview / digest_test.
 //   watch_file     hangr-workers sds/watch.py (worker key): a file found on a supplier's SDS page; read, matched and,
 //                  if newer than the library's sheet, added as a pending version.
 //   Resend webhook email.received for sds@hangr.au (svix signature, internal_secrets 'resend_sds_webhook'): PDFs are
@@ -84,6 +86,7 @@ Deno.serve(async (req) => {
     const { data: sec } = await sb.from('internal_secrets').select('value').eq('key', 'cron').maybeSingle();
     if (!sec?.value || cron !== sec.value) return json(403, { error: 'forbidden' });
     if (b.action === 'reminders_run') return json(200, await remindersRun(null, false));
+    if (b.action === 'notices_digest') return json(200, await digestRun(null, {}));
     return json(400, { error: 'unknown cron action' });
   }
 
@@ -133,6 +136,17 @@ Deno.serve(async (req) => {
     if (by !== 'platform owner') return json(403, { error: 'Hangr only' });
     if (!b.supplier_id) return json(400, { error: 'supplier_id needed' });
     return json(200, await remindersRun(b.supplier_id, true, !!b.preview));
+  }
+
+  if (b.action === 'digest_preview' || b.action === 'digest_test') {
+    if (by !== 'platform owner') return json(403, { error: 'Hangr only' });
+    let me = '';
+    if (b.action === 'digest_test') {
+      const { data: u } = await createClient(URL_, ANON, { global: { headers: { Authorization: auth } } }).auth.getUser();
+      me = u?.user?.email || '';
+      if (!me) return json(400, { error: 'no email on this login' });
+    }
+    return json(200, await digestRun(b.business_id || null, { force: true, preview: b.action === 'digest_preview', to: me || undefined }));
   }
 
   if (b.action === 'inbox_sign' || b.action === 'inbox_accept') {
@@ -420,4 +434,58 @@ async function remindersRun(supplierId: string | null, manual: boolean, preview 
     } catch (e) { out.push({ supplier: s.supplier, error: String(e) }); }
   }
   return { mode: st.reminders_mode, results: out };
+}
+
+// ── Monthly email to a business: safety data sheets that changed (plan Step 8, migration 0140) ──
+const OFFICE = 'https://sameday.hangr.au/admin/chemicals.html';
+const hesc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const CHG: Record<string, string> = { hazardous: 'hazardous', signal_word: 'signal word', hazards: 'hazards', ppe: 'PPE',
+  first_aid: 'first aid', dangerous_goods: 'dangerous goods', dg_class: 'DG class', un_number: 'UN number', packing_group: 'packing group' };
+const chgList = (c: any) => c?.first_sheet ? 'first sheet in the library' : Object.keys(c || {}).map(k => CHG[k] || k).join(', ') || 'new version, same details';
+function digestHtml(d: any) {
+  const INK = '#16202E', LINE = '#E3DCCD', PAPER = '#F4F0E7', ACCENT = '#8E6B38', ACCENT2 = '#B0894F', CLOUD = '#FAF8F2', BAD = '#B4402E';
+  const SERIF = "Georgia,'Times New Roman',serif", SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+  const risk = d.notices.filter((n: any) => n.risk).length;
+  const rows = d.notices.map((n: any) => `<tr><td style="padding:7px 8px;border-bottom:1px solid ${LINE}"><b>${hesc(n.product)}</b><br><span style="color:#4B4E58;font-size:12px">${hesc(n.supplier)}${n.version ? ', version ' + hesc(n.version) : ''}${n.issued ? ', issued ' + fmtDate(n.issued) : ''}</span></td>
+    <td style="padding:7px 8px;border-bottom:1px solid ${LINE}">${hesc(chgList(n.changes))}${n.risk ? `<br><span style="color:${BAD};font-weight:600">Review the risk assessment</span>` : ''}</td></tr>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:${PAPER}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER}"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">
+<tr><td style="background:${INK};border-radius:12px 12px 0 0;padding:16px 22px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+  <td width="40" valign="middle"><img src="https://ops.hangr.au/email/hangr-mark.png" width="36" height="36" alt="" style="display:block;border:0"></td>
+  <td valign="middle" style="padding-left:10px"><div style="font-family:${SERIF};font-size:24px;font-weight:600;color:${CLOUD};line-height:1.1">Hangr<span style="color:${ACCENT2}">.</span><span style="color:${ACCENT2};font-weight:500;margin-left:4px">Ops</span></div>
+    <div style="font-family:${SANS};font-size:12px;color:#8E99A8;margin-top:3px">${hesc(d.business)}</div></td></tr></table></td></tr>
+<tr><td style="background:#fff;border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:24px 22px;font-family:${SANS};color:${INK};font-size:14px;line-height:1.5">
+  <div style="font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:${ACCENT}">Chemical register</div>
+  <div style="font-family:${SERIF};font-size:26px;font-weight:600;line-height:1.15;margin:4px 0 12px">Updated safety data sheets</div>
+  <p style="margin:0 0 12px">Hangr checked and approved new safety data sheets for ${d.notices.length} chemical${d.notices.length > 1 ? 's' : ''} on your register. Your register already shows the new hazards, PPE and first aid.${risk ? ` ${risk} changed enough that the risk assessment should be looked at again.` : ''}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr>
+    <th align="left" style="padding:6px 8px;border-bottom:2px solid ${LINE}">Chemical</th><th align="left" style="padding:6px 8px;border-bottom:2px solid ${LINE}">What changed</th></tr>${rows}</table>
+  <p style="margin:14px 0 0">Tell the staff who use them, then press <b>Staff told</b> on the register so there's a record.</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:18px"><tr><td style="background:${INK};border-radius:8px"><a href="${OFFICE}" style="display:inline-block;padding:10px 18px;font-family:${SANS};font-size:14px;font-weight:600;color:#fff;text-decoration:none">Open the chemical register</a></td></tr></table>
+</td></tr>
+<tr><td align="center" style="padding:14px 10px 4px;font-family:${SANS};font-size:11px;color:#8E8676">Sent monthly by Hangr for ${hesc(d.business)}. An owner or admin can switch it off on the chemical register.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+async function digestRun(businessId: string | null, opts: { force?: boolean; preview?: boolean; to?: string }) {
+  const { data: plan, error } = await sb.rpc('sds_digest_plan', { p_business: businessId, p_force: !!opts.force });
+  if (error) return { error: error.message };
+  const out: any[] = [];
+  for (const d of plan as any[]) {
+    const subject = `Updated safety data sheets: ${d.notices.length} chemical${d.notices.length > 1 ? 's' : ''} on your register`;
+    const html = digestHtml(d);
+    if (opts.preview) { out.push({ business: d.business, to: d.to, subject, html }); continue; }
+    const to: string[] = opts.to ? [opts.to] : d.to;
+    if (!to.length) { out.push({ business: d.business, skipped: 'no owner or admin email' }); continue; }
+    try {
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST',
+        headers: { Authorization: `Bearer ${await resendKey()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: `Hangr <reports@hangr.au>`, to, subject: (opts.to ? 'TEST ' : '') + subject, html }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.message || `Resend ${r.status}`);
+      if (!opts.to) await sb.rpc('sds_digest_sent', { p_business: d.business_id, p_notices: d.notices.map((n: any) => n.id) });
+      out.push({ business: d.business, sent_to: to, chemicals: d.notices.length, test: !!opts.to });
+    } catch (e) { out.push({ business: d.business, error: String(e) }); }
+  }
+  return { results: out };
 }
