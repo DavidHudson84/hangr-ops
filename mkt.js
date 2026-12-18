@@ -6,6 +6,7 @@
 
 const HM_TABS = [['approvals', 'To approve'], ['report', 'Report'], ['send', 'Send us photos & news'], ['ideas', 'Blog ideas'], ['enquiries', 'Website enquiries']];
 const WK_TABS = [['clients', 'Clients'], ['onboard', 'New client'], ['items', 'Approvals'], ['drops', 'Photos & news'], ['seo', 'SEO'], ['reports', 'Reports'], ['brands', 'Brand kits'], ['designs', 'Designs'], ['infographics', 'Infographics'], ['social', 'Social'], ['reels', 'Reels'], ['blog', 'Blog'], ['canva', 'Canva'], ['sites', 'Sites']];
+const wkTabs = () => S.platform ? [...WK_TABS, ['sds', 'SDS library']] : WK_TABS;  // SDS library: Hangr only (sds.js)
 const MK_KINDS = [['post', 'Social post'], ['sms', 'Text message'], ['email', 'Email'], ['blog', 'Blog / news'], ['signage', 'Signage'], ['website', 'Website change'], ['other', 'Other']];
 const MK_STATUS = { draft: ['Draft', ''], awaiting: ['Waiting for approval', 'warn'], changes: ['Changes asked', 'bad'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'brass'], done: ['Gone out', 'ok'], cancelled: ['Withdrawn', ''] };
 const isMarketer = () => !!S.mkt?.marketer;
@@ -181,13 +182,13 @@ async function hmEnquiries(el) {
 
 /* ================= Hangr's workroom ================= */
 async function workView(sub = 'clients', arg) {
-  if (!WK_TABS.some(t => t[0] === sub)) sub = 'clients';
-  app.innerHTML = `${pageHead('Workroom', WK_TABS.find(t => t[0] === sub)[1])}<div id="wk"></div>`;
+  if (!wkTabs().some(t => t[0] === sub)) sub = 'clients';
+  app.innerHTML = `${pageHead('Workroom', wkTabs().find(t => t[0] === sub)[1])}<div id="wk"></div>`;
   const el = $('#wk');
   const { data: clients, error } = await sb.rpc('mkt_workroom');
   if (error) return mkErr(el, error);
   S.mkClients = clients || [];
-  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, infographics: wkInfographics, social: wkSocial, reels: wkReels, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard })[sub](el, arg);
+  return ({ clients: wkClients, items: wkItems, drops: wkDrops, seo: wkSeo, reports: wkReports, brands: wkBrands, designs: wkDesigns, infographics: wkInfographics, social: wkSocial, reels: wkReels, blog: wkBlog, canva: wkCanva, sites: wkSites, onboard: wkOnboard, sds: wkSds })[sub](el, arg);
 }
 const wkName = id => (S.mkClients.find(c => c.org_id === id) || {}).name || '–';
 const wkOrgSel = (id, sel, all = true) => `<select id="${id}">${all ? '<option value="">All clients</option>' : ''}${S.mkClients.map(c => `<option value="${c.org_id}" ${c.org_id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;

@@ -130,7 +130,7 @@ function navModel() {
   if (isAdmin()) m.push({ key: 'labour', label: 'Labour', href: '#/labour/plant', match: ['#/labour'], def: '#/labour/plant', alias: { '#/labour/role': '#/labour/org', '#/labour/store': '#/labour/stores', '#/labour/week': '#/labour/plant' }, kids: grouped('#/labour', LB_TABS, LB_GROUPS) });
   if (isAdmin()) m.push({ key: 'marketing', label: 'Marketing', href: '#/marketing/offers', match: ['#/marketing'], def: '#/marketing/offers', kids: grouped('#/marketing', MK_TABS, MK_GROUPS) });
   if (isMktClient()) m.push({ key: 'hm', label: 'Hangr Marketing', href: '#/hm/approvals', match: ['#/hm'], def: '#/hm/approvals', kids: [{ items: HM_TABS.map(([k, t]) => [`#/hm/${k}`, t]) }] });
-  if (isMarketer()) m.push({ key: 'work', label: 'Workroom', href: '#/work/clients', match: ['#/work'], def: '#/work/clients', kids: [{ items: WK_TABS.map(([k, t]) => [`#/work/${k}`, t]) }] });
+  if (isMarketer()) m.push({ key: 'work', label: 'Workroom', href: '#/work/clients', match: ['#/work'], def: '#/work/clients', kids: [{ items: wkTabs().map(([k, t]) => [`#/work/${k}`, t]) }] });
   if (isVA()) m.push({ key: 'marketing', label: 'Daily jobs', href: '#/va/health', match: ['#/va', '#/draw', '#/reviews'], def: '#/va/health', alias: { '#/draw': '#/va/draw', '#/reviews': '#/va/reviews' }, kids: [{ items: VA_TABS.map(([k, t]) => [`#/va/${k}`, t]) }] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (isAdmin() || (st.length && !isVA())) m.push({ key: 'ask', label: 'Ask Hangr', href: '#/ask', match: ['#/ask'] });
