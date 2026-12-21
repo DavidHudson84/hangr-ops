@@ -297,6 +297,7 @@ async function lbRoster(el, wkSel) {
   const thisMon = monday(iso(new Date()));
   const wk = wkSel || addDays(thisMon, 7);
   const { data: P, error } = await sb.rpc('roster_plan', { p_org: S.org.id, p_week: wk });
+  if (!el.isConnected) return; // the page was redrawn (another click) while this was loading
   if (error) { el.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const T = P.targets || {};
   const hrs = v => v == null ? '–' : Number(v).toFixed(0);
@@ -344,12 +345,13 @@ async function lbRoster(el, wkSel) {
   <div class="card"><h2>Standards</h2><div class="row">
     ${Object.keys(T).sort().map(k => `<div><label>${esc(k.replace('pph_normal_', 'Normal pieces/hr: ').replace('pph_target_', 'Target pieces/hr: ').replace('store_wage_pct', 'Store wage % target').replace('plant_wage_pct', 'Plant wage % target').replace('dry_cleaning', 'dry cleaning').replace('wash_fold', 'wash & fold'))}</label><input data-tg="${k}" type="number" step="0.1" value="${T[k]}" style="width:110px"></div>`).join('')}
     <button class="btn ghost" id="tgSave" style="align-self:flex-end">Save standards</button><span id="tgMsg" class="note" style="align-self:flex-end"></span></div></div>`;
-  $('#rwk').onchange = () => { location.hash = '#/labour/roster/' + $('#rwk').value; };
-  lbForecastAcc($('#fcAcc'));
-  $('#tgSave').onclick = async () => {
+  const q = sel => el.querySelector(sel);
+  q('#rwk').onchange = () => { location.hash = '#/labour/roster/' + q('#rwk').value; };
+  lbForecastAcc(q('#fcAcc'));
+  q('#tgSave').onclick = async () => {
     const rows = [...el.querySelectorAll('[data-tg]')].map(i => ({ org_id: S.org.id, key: i.dataset.tg, value: +i.value, updated_at: new Date().toISOString() }));
     const { error } = await sb.from('roster_targets').upsert(rows);
-    $('#tgMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : 'Saved.';
+    q('#tgMsg').innerHTML = error ? `<span class="err">${esc(error.message)}</span>` : 'Saved.';
     if (!error) lbRoster(el, wk);
   };
 }
@@ -408,6 +410,7 @@ async function lbWeek(el, wkSel, scope = 'plant') {
   const totH = people.reduce((a, p) => a + p.h, 0), totC = people.reduce((a, p) => a + p.c, 0);
   const wkTot = d.lw.filter(r => r.week_end === wk && sc.week(r)).reduce((a, r) => ({ h: a.h + +r.hours, c: a.c + +(r.cost || 0) }), { h: 0, c: 0 });
   const dayTot = days.map((_, i) => people.reduce((a, p) => a + p.day[i], 0));
+  const SL = lbWeekSales(d, wk, scope);
   const hcell = h => h ? (+h).toFixed(1).replace(/\.0$/, '') : '<span class="mu">–</span>';
   const scopes = [['plant', 'Plant'], ...S.stores.filter(s => d.lw.some(r => r.store_id === s.id)).map(s => [s.code, s.name]), ['repairs', 'Repairs'], ['drdrapes', 'Dr Drapes'], ['all', 'Everyone']];
   setTimeout(() => { const s = $('#lbsc'); if (s) s.onchange = () => { location.hash = `#/labour/week/${wk}/${s.value}`; }; });
@@ -416,9 +419,20 @@ async function lbWeek(el, wkSel, scope = 'plant') {
   <div class="tiles">
     <div class="tile"><div class="l">${esc(sc.name)} labour</div><div class="v">${money(totC)}</div><div class="d mu">week ending ${fmtD(wk)}${people.some(p => p.est) ? ' · estimated until the pay run lands' : ''}</div></div>
     <div class="tile"><div class="l">Hours</div><div class="v">${num(totH)}</div><div class="d mu">${people.length} people${flagged.length ? ` · plus ${num(flagged.reduce((x, f) => x + +f.hours, 0))} h in shifts over 14 hours, not costed (the ${esc(sc.name)} screens count those hours)` : ''}</div></div>
+    ${SL ? `<div class="tile"><div class="l">${esc(SL.label)}</div><div class="v">${SL.sales != null ? money(SL.sales) : '<span class="mu">not loaded</span>'}</div><div class="d mu">${esc(SL.sub)}</div></div>
+    <div class="tile"><div class="l">Wage %</div><div class="v">${SL.sales ? wTxt(wpct(totC, SL.sales), SL.warn, SL.bad) : '–'}</div><div class="d mu">${SL.sales && totH ? `${money(SL.sales / totH)} of sales an hour worked` : 'labour on this page ÷ sales'}</div></div>` : ''}
     <div class="tile"><div class="l">Average cost an hour</div><div class="v">${totH ? money(totC / totH, 2) : '–'}</div><div class="d mu">wages + super</div></div>
     <div class="tile"><div class="l">Busiest day</div><div class="v">${dayTot.some(Boolean) ? DN[dayTot.indexOf(Math.max(...dayTot))] : '–'}</div><div class="d mu">${num(Math.max(...dayTot))} hours</div></div>
   </div>
+  <div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn ghost" id="wkCsv">Download CSV</button>${canEdit() ? '<button class="btn ghost" id="wkMail">Email this week</button>' : ''}</div>
+  <div class="card" id="wkMailBox" style="display:none;margin-top:10px"><h2>Email this week <small>sends this page as an email from Hangr Ops; replies come back to you</small></h2>
+    <div class="row"><div style="flex:2"><label>To (one or more emails, comma between)</label><input id="wkTo" placeholder="name@hudsongroup.com.au" style="width:100%"></div></div>
+    <div class="row" style="margin-top:8px"><div style="flex:2"><label>Note at the top (optional)</label><textarea id="wkNote" rows="2" style="width:100%"></textarea></div></div>
+    <div class="row" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wkCost" checked> Include each person's wages</label><span class="sp"></span><span id="wkMsg" class="note"></span><button class="btn" id="wkSend">Send</button></div></div>
+  ${SL?.by?.length ? `<div class="card" style="margin-top:14px"><h2>${esc(SL.byTitle)} <small>week ending ${fmtD(wk)}, ex GST</small></h2><div class="scroll"><table>
+    <tr><th>${esc(SL.byHead)}</th><th>Sales ex GST</th>${SL.by.some(b => b.pcs != null) ? '<th>Pieces</th>' : ''}<th>Share</th></tr>
+    ${SL.by.map(b => `<tr><td>${esc(b.name)}</td><td>${money(b.s)}</td>${SL.by.some(x => x.pcs != null) ? `<td>${b.pcs != null ? num(b.pcs) : ''}</td>` : ''}<td>${SL.sales ? (b.s / SL.sales * 100).toFixed(0) + '%' : ''}</td></tr>`).join('')}
+  </table></div>${SL.note ? `<p class="note">${esc(SL.note)}</p>` : ''}</div>` : SL?.note ? `<p class="note">${esc(SL.note)}</p>` : ''}
   <div class="card" style="margin-top:14px"><h2>Who worked <small>hours each day; click a heading to sort</small></h2><div class="scroll"><table>
     <tr><th>Person</th><th>Section</th>${DN.map(x => `<th>${x}</th>`).join('')}<th>Hours</th><th>Cost</th><th>$ / hr</th></tr>
     ${people.map(p => `<tr><td>${esc(p.name)}${p.sal ? ' <span class="chip">salaried</span>' : ''}</td><td style="white-space:normal;text-align:left">${esc([...p.secs].join(', '))}</td>${p.day.map(h => `<td>${hcell(h)}</td>`).join('')}<td><b>${hcell(p.h)}</b></td><td>${money(p.c)}</td><td>${p.h ? money(p.c / p.h, 2) : '–'}</td></tr>`).join('') || '<tr><td colspan="12" class="mu">Nobody this week.</td></tr>'}
@@ -431,6 +445,103 @@ async function lbWeek(el, wkSel, scope = 'plant') {
   ${flagged.length ? `<div class="card alert"><b>${flagged.length} shift${flagged.length > 1 ? 's' : ''} over 14 hours left out</b> (probably a missed clock-off; no cost counted): ${flagged.map(f => `${esc(f.employee)} ${fmtD(f.work_date)} ${num(f.hours)}h`).join(' · ')}</div>` : ''}
   <p class="note">From Employment Hero timesheets (read-only), each shift at that person's cost per hour for the covering pay run; salaried people who don't clock on are spread over weekdays. ${Math.abs(wkTot.c - totC) > Math.max(20, wkTot.c * .01) ? `The ${esc(sc.name)} screens show ${money(wkTot.c)} for this week; the difference is counter time moved from repairers to the stores (it's split by day there, not by shift).` : `Matches the ${money(wkTot.c)} on the ${esc(sc.name)} screens.`}</p>`;
   const wkSelEl = el.querySelector('select[data-scope]'); if (wkSelEl) setTimeout(() => { wkSelEl.onchange = () => { location.hash = `#/labour/week/${wkSelEl.value}/${scope}`; }; });
+  const W = { wk, scope, name: sc.name, DN, people, SEC, totH, totC, dayTot, SL };
+  el.querySelector('#wkCsv').onclick = () => lbWeekCsv(W);
+  const mb = el.querySelector('#wkMail');
+  if (mb) {
+    const q = x => el.querySelector(x);
+    mb.onclick = () => { const b = q('#wkMailBox'); b.style.display = b.style.display === 'none' ? '' : 'none'; if (b.style.display === '') q('#wkTo').focus(); };
+    q('#wkSend').onclick = async () => {
+      const to = q('#wkTo').value.trim(); if (!to) { q('#wkMsg').textContent = 'Put in at least one email.'; return; }
+      q('#wkSend').disabled = true; q('#wkMsg').textContent = 'Sending…';
+      const { data, error } = await sb.functions.invoke('store-reports', { body: { mode: 'page', org_id: S.org.id, to, note: q('#wkNote').value,
+        eyebrow: 'Labour · week detail', title: `${sc.name}, week ending ${fmtD(wk)}`, subject: `${sc.name} labour${SL?.sales ? ' and sales' : ''}, week ending ${fmtD(wk)}`,
+        link: `#/labour/week/${wk}/${scope}`, body: lbWeekEmail(W, q('#wkCost').checked) } });
+      q('#wkSend').disabled = false;
+      const msg = error ? (await error.context?.json?.().catch(() => null))?.error || error.message : data?.error;
+      q('#wkMsg').innerHTML = msg ? `<span class="err">${esc(msg)}</span>` : `Sent to ${esc((data.to || []).join(', '))}.`;
+    };
+  }
+}
+
+// sales to set against a week-detail page's labour (ex GST, same rules as the Plant, Stores, Repairs and Dr Drapes screens)
+function lbWeekSales(d, wk, scope) {
+  const swk = d.sw.filter(r => r.week_end === wk), loaded = swk.length > 0;
+  const noLab = new Set(S.services.filter(x => x.labour_exclude).map(x => x.name));
+  const inHouse = new Set(S.stores.filter(s => s.repairs_in_house !== false).map(s => s.id));
+  const stName = id => S.stores.find(s => s.id === id)?.name || 'Other';
+  const repairs = () => {
+    const by = {}; let s = 0, p = 0;
+    for (const r of swk) if (d.svcSec[r.service] === 'alterations' && inHouse.has(r.store_id)) { const v = +r.sales_gross / GST; s += v; p += +r.pieces; const k = stName(r.store_id); by[k] = by[k] || { name: k, s: 0, pcs: 0 }; by[k].s += v; by[k].pcs += +r.pieces; }
+    return { s, p, by: Object.values(by).sort((a, b) => b.s - a.s) };
+  };
+  const notLoaded = 'This week’s POS sales aren’t loaded yet (Huward’s Monday upload).';
+  const drdX = +(d.fin.find(f => f.week_end === wk && f.stream === 'dr_drapes' && f.source === 'xero')?.amount || 0);
+  if (scope === 'repairs') {
+    const R = repairs();
+    return { label: 'Repair sales ex GST', sales: loaded ? R.s : null, sub: loaded ? `every store, ${num(R.p)} pieces` : 'not loaded yet', warn: .35, bad: .45,
+      by: loaded ? R.by : [], byTitle: 'Where the repairs came from', byHead: 'Store taking the work in',
+      note: loaded ? `Repair sales are the POS services ${S.services.filter(x => x.section === 'alterations').map(x => x.name).join(', ')} at every store. Shoe repairs go to a cobbler, so they're left out.` : notLoaded };
+  }
+  if (scope === 'plant') {
+    const P = plantWeek(d, wk);
+    return { label: 'Plant work ex GST', sales: P.hasSales ? P.totS : null, sub: P.hasSales ? 'POS by stream + Xero linen, restoration' : 'not loaded yet', warn: .30, bad: .35,
+      by: P.hasSales ? P.rows.map(r => ({ name: r.name, s: r.sales, pcs: r.pieces || null })) : [], byTitle: 'Work by stream', byHead: 'Stream', note: P.hasSales ? '' : notLoaded };
+  }
+  if (scope === 'drdrapes') {
+    const F = src => d.fin.find(f => f.week_end === wk && f.stream === 'dr_drapes' && f.source === src);
+    const dr = wk >= DRAPR_FROM ? F('drapr') : null;
+    return { label: dr ? 'Work finished (Drapr)' : 'Xero billed', sales: dr ? +dr.amount : (F('xero') ? drdX : null), sub: dr ? `${dr.jobs || 0} jobs · Xero billed ${money(drdX)}` : 'account 41450', warn: .35, bad: .45, by: [] };
+  }
+  if (scope === 'all') {
+    if (!loaded) return { label: 'Sales ex GST', sales: null, sub: 'not loaded yet', by: [], note: notLoaded };
+    const P = plantWeek(d, wk), R = repairs();
+    const by = [{ name: 'Plant streams (incl. store drop-offs, Xero linen, restoration)', s: P.totS }, { name: 'Repairs', s: R.s }, { name: 'Dr Drapes (Xero billed)', s: drdX }];
+    return { label: 'Sales ex GST', sales: by.reduce((a, b) => a + b.s, 0), sub: 'plant, repairs and Dr Drapes', by, byTitle: 'Where the sales came from', byHead: 'Stream',
+      note: 'Store counter wages sit against the same plant sales here, so this wage % is the whole business on the work produced.' };
+  }
+  const s = S.stores.find(x => x.code === scope); if (!s) return null;
+  const ids = [s.id, ...S.stores.filter(x => x.labour_parent_id === s.id).map(x => x.id)];
+  const mine = swk.filter(r => ids.includes(r.store_id) && d.svcCh[r.service] === 'retail');
+  const by = {}; for (const r of mine) if (!noLab.has(r.service)) { by[r.service] = by[r.service] || { name: r.service, s: 0, pcs: 0 }; by[r.service].s += +r.sales_gross / GST; by[r.service].pcs += +r.pieces; }
+  const tot = Object.values(by).reduce((a, b) => a + b.s, 0), orders = mine.reduce((a, r) => a + +r.orders, 0);
+  return { label: 'Retail sales ex GST', sales: loaded ? tot : null, sub: loaded ? `${num(orders)} orders${ids.length > 1 ? ' · incl. ' + ids.slice(1).map(stName).join(', ') : ''}` : 'not loaded yet', warn: .25, bad: .30,
+    by: loaded ? Object.values(by).sort((a, b) => b.s - a.s) : [], byTitle: 'Sales by service', byHead: 'Service', note: loaded ? 'Shoe repairs (cobbler work) are left out, as on the Stores screen.' : notLoaded };
+}
+
+function lbWeekCsv(W) {
+  const q = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const r2 = n => n ? (+n).toFixed(2) : '';
+  const lines = [[`${W.name} labour, week ending ${W.wk}`], []];
+  if (W.SL) lines.push([W.SL.label, W.SL.sales != null ? r2(W.SL.sales) : 'not loaded'], ['Labour', r2(W.totC)], ['Hours', W.totH.toFixed(1)], ['Wage %', W.SL.sales ? (W.totC / W.SL.sales * 100).toFixed(1) : ''], []);
+  lines.push(['Person', 'Section', ...W.DN, 'Hours', 'Cost', 'Cost per hour']);
+  for (const p of W.people) lines.push([p.name + (p.sal ? ' (salaried)' : ''), [...p.secs].join(' / '), ...p.day.map(h => h ? h.toFixed(2) : ''), p.h.toFixed(2), r2(p.c), p.h ? (p.c / p.h).toFixed(2) : '']);
+  lines.push(['Total', '', ...W.dayTot.map(h => h ? h.toFixed(2) : ''), W.totH.toFixed(2), r2(W.totC), W.totH ? (W.totC / W.totH).toFixed(2) : '']);
+  if (W.SL?.by?.length) { lines.push([], [W.SL.byHead, 'Sales ex GST', 'Pieces']); for (const b of W.SL.by) lines.push([b.name, r2(b.s), b.pcs ?? '']); }
+  const csv = lines.map(l => l.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `${W.name} - week ending ${W.wk}.csv`; a.click();
+}
+
+// the week as email HTML: inline styles only, since mail apps drop classes
+function lbWeekEmail(W, withCost) {
+  const B = 'border-bottom:1px solid #E3DCCD;padding:6px 8px;font-size:13px', TH = B + ';text-align:right;color:#4B4E58;font-weight:600;white-space:nowrap', THL = TH.replace('right', 'left');
+  const td = (v, l) => `<td style="${B};text-align:${l ? 'left' : 'right'}${l ? '' : ';white-space:nowrap'}">${v}</td>`;
+  const tbl = (head, rows) => `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin-top:8px">${head}${rows}</table>`;
+  const h2 = t => `<div style="font-family:Georgia,serif;font-size:18px;font-weight:600;margin:24px 0 2px">${t}</div>`;
+  const hc = h => h ? (+h).toFixed(1).replace(/\.0$/, '') : '–';
+  const pc = W.SL?.sales ? (W.totC / W.SL.sales * 100).toFixed(1) + '%' : '–';
+  const tile = (l, v, sub) => `<td valign="top" style="padding:10px 12px;background:#FAF8F2;border:1px solid #E3DCCD;border-radius:8px"><div style="font-size:11px;color:#4B4E58;text-transform:uppercase;letter-spacing:1px">${l}</div><div style="font-family:Georgia,serif;font-size:22px;font-weight:600;margin-top:2px">${v}</div>${sub ? `<div style="font-size:12px;color:#4B4E58">${sub}</div>` : ''}</td>`;
+  let h = `<table role="presentation" cellpadding="0" cellspacing="6" style="width:100%;margin-top:16px"><tr>
+    ${W.SL ? tile(esc(W.SL.label), W.SL.sales != null ? money(W.SL.sales) : 'not loaded', esc(W.SL.sub)) : ''}
+    ${tile('Labour', money(W.totC), 'wages + super')}${tile('Hours', num(W.totH), `${W.people.length} people`)}${W.SL ? tile('Wage %', pc, '') : ''}</tr></table>`;
+  if (W.SL?.by?.length) h += h2(esc(W.SL.byTitle)) + tbl(`<tr><th style="${THL}">${esc(W.SL.byHead)}</th><th style="${TH}">Sales ex GST</th><th style="${TH}">Share</th></tr>`,
+    W.SL.by.map(b => `<tr>${td(esc(b.name), 1)}${td(money(b.s))}${td(W.SL.sales ? (b.s / W.SL.sales * 100).toFixed(0) + '%' : '')}</tr>`).join(''));
+  h += h2('Who worked') + tbl(`<tr><th style="${THL}">Person</th>${W.DN.map(x => `<th style="${TH}">${x}</th>`).join('')}<th style="${TH}">Hours</th>${withCost ? `<th style="${TH}">Cost</th>` : ''}</tr>`,
+    W.people.map(p => `<tr>${td(esc(p.name), 1)}${p.day.map(x => td(hc(x))).join('')}${td('<b>' + hc(p.h) + '</b>')}${withCost ? td(money(p.c)) : ''}</tr>`).join('')
+    + `<tr style="font-weight:600">${td('Total', 1)}${W.dayTot.map(x => td(hc(x))).join('')}${td(hc(W.totH))}${withCost ? td(money(W.totC)) : ''}</tr>`);
+  h += `<p style="font-size:12px;color:#4B4E58;margin-top:18px">Hours from Employment Hero timesheets; cost is wages + super (no WorkCover). Sales are ex GST from the POS uploads${W.scope === 'drdrapes' ? ', Drapr and Xero' : ''}.</p>`;
+  return h;
 }
 
 /* ---------- one store, week by week (like Dr Drapes) ---------- */

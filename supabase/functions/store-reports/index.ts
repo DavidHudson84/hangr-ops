@@ -4,6 +4,7 @@
 //   {mode:'render', secret, store_id, week}  scheduler secret only: returns the HTML, sends nothing
 //   {mode:'preview', store_id | kind:'marketing' + org_id, week} admin login: returns the email HTML
 //   {mode:'test', store_id, week}    admin login: sends it to the logged-in admin only
+//   {mode:'page', org_id, to, title, subject, body, note, link}  admin login: emails a screen to the addresses given
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!, SRK = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -276,6 +277,21 @@ Deno.serve(async req => {
     const auth = req.headers.get('Authorization') || '';
     const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
     const { data: u } = await user.auth.getUser(); if (!u?.user) return json({ error: 'log in first' }, 401);
+    if (p.mode === 'page') {  // an admin emails a screen (e.g. Labour > week detail) to people they choose; replies go to them
+      const { data: ok } = await user.rpc('is_org_admin', { p_org: p.org_id });
+      if (!ok) return json({ error: 'Only an admin of this business can email this (with two-factor on).' }, 403);
+      const to = [...new Set(String(p.to || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+      if (!to.length || to.length > 10 || to.some(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) return json({ error: 'Check the email addresses (up to 10, comma between).' }, 400);
+      const body = String(p.body || ''); if (body.length > 400000) return json({ error: 'Too big to email.' }, 400);
+      const { data: s } = await svc.rpc('report_settings_service');
+      if (!s?.resend_key) return json({ error: 'The sending key isn’t set up yet.' }, 400);
+      const { data: og } = await svc.from('orgs').select('name').eq('id', p.org_id).maybeSingle();
+      const link = /^#\/[\w\/\-|.]+$/.test(String(p.link || '')) ? APP + p.link : null;
+      const note = p.note ? `<p style="margin:16px 0 0;white-space:pre-wrap">${esc(String(p.note).slice(0, 4000))}</p>` : '';
+      const html = frame({ org: og?.name || 'Hangr Ops', eyebrow: esc(p.eyebrow || 'Hangr Ops'), title: esc(p.title || ''), body: note + body, button: link ? ['Open in Hangr Ops', link] : undefined, width: 860 });
+      const id = await send(s.resend_key, { ...s, reply_to: u.user.email }, to, String(p.subject || p.title || 'From Hangr Ops').slice(0, 200), html);
+      return json({ ok: true, to, id });
+    }
     const schQ = svc.from('report_schedules').select('id,include_labour');
     const { data: sch } = await (p.kind === 'marketing' ? schQ.eq('org_id', p.org_id).eq('kind', 'marketing') : schQ.eq('store_id', p.store_id)).maybeSingle();
     const rep = await makeReport(user, svc, { ...p, labour: p.labour ?? sch?.include_labour ?? true });
