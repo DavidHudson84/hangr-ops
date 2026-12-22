@@ -56,7 +56,7 @@ async function vaReplies(el, status = 'open') {
   const kindChip = r => r.kind === 'stop' ? '<span class="chip bad">opted out</span>' : r.kind === 'start' ? '<span class="chip ok">opted back in</span>' : '';
   el.innerHTML = `
   <div class="row" style="margin-bottom:10px"><div class="seg">${[['open', 'To answer'], ['done', 'Done'], ['all', 'All']].map(([k, t]) => `<button data-rs="${k}" class="${k === status ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-  <div class="card"><p class="note" style="margin-top:0">Replies customers send to our texts (from ${esc(S.sms?.from_number || 'our number')}). Answer by phone or ask the store to, then press Done with a short note. STOP replies are opted out automatically and need nothing from you.</p>
+  <div class="card"><p class="note" style="margin-top:0">Replies customers send to our texts (from ${esc(S.sms?.from_number || 'our number')}). <a href="https://replies.hangr.au/" target="_blank" rel="noopener">Open Hangr Replies</a> to text them back. If you call instead, press Done with a short note. STOP replies are opted out automatically and need nothing from you.</p>
   ${rows.map(r => `<div class="rv" style="border-top:1px solid var(--line,#e5e1d6);padding:10px 0">
     <div class="row"><b>${r.customer ? esc(r.customer) : 'Unknown customer'}</b><span class="mu">${esc(r.store || '')} · ${esc(r.from)} · ${vaWhen(r.received_at)}</span>${kindChip(r)}${r.dnc ? '<span class="chip warn">no marketing</span>' : ''}${r.opted_out && r.kind === 'reply' ? '<span class="chip bad">all texts stopped</span>' : ''}</div>
     <div style="font-size:15px;margin:4px 0 6px;white-space:pre-wrap">${esc(r.body || '')}</div>
