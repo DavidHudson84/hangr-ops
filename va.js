@@ -58,18 +58,18 @@ async function vaReplies(el, status = 'open') {
   <div class="row" style="margin-bottom:10px"><div class="seg">${[['open', 'To answer'], ['done', 'Done'], ['all', 'All']].map(([k, t]) => `<button data-rs="${k}" class="${k === status ? 'on' : ''}">${t}</button>`).join('')}</div></div>
   <div class="card"><p class="note" style="margin-top:0">Replies customers send to our texts (from ${esc(S.sms?.from_number || 'our number')}). Answer by phone or ask the store to, then press Done with a short note. STOP replies are opted out automatically and need nothing from you.</p>
   ${rows.map(r => `<div class="rv" style="border-top:1px solid var(--line,#e5e1d6);padding:10px 0">
-    <div class="row"><b>${r.customer ? esc(r.customer) : 'Unknown customer'}</b><span class="mu">${esc(r.store || '')} · ${esc(r.from)} · ${vaWhen(r.received_at)}</span>${kindChip(r)}${r.dnc ? '<span class="chip warn">no marketing</span>' : ''}</div>
+    <div class="row"><b>${r.customer ? esc(r.customer) : 'Unknown customer'}</b><span class="mu">${esc(r.store || '')} · ${esc(r.from)} · ${vaWhen(r.received_at)}</span>${kindChip(r)}${r.dnc ? '<span class="chip warn">no marketing</span>' : ''}${r.opted_out && r.kind === 'reply' ? '<span class="chip bad">all texts stopped</span>' : ''}</div>
     <div style="font-size:15px;margin:4px 0 6px;white-space:pre-wrap">${esc(r.body || '')}</div>
     ${r.our_text ? `<details><summary class="note">Our text they replied to (${vaWhen(r.our_text_at)})</summary><div class="note" style="white-space:pre-wrap">${esc(r.our_text)}</div></details>` : ''}
     ${r.note && r.status === 'done' ? `<div class="note">Done ${vaWhen(r.handled_at)}: ${esc(r.note)}</div>` : ''}
     ${r.kind === 'reply' ? `<div class="row" style="margin-top:6px">
       ${r.status === 'open' ? `<input data-rn="${r.id}" placeholder="What you did, e.g. called back, store will ring" style="flex:1;min-width:220px"><button class="btn" data-rd="${r.id}">Done</button>` : `<button class="btn ghost" data-ro="${r.id}">Reopen</button>`}
-      ${r.customer_id && !r.dnc ? `<button class="btn ghost" data-rdnc="${r.customer_id}">No more marketing</button>` : ''}
-      <button class="btn ghost" data-rstop="${esc(r.from)}">Stop all texts</button></div>` : ''}
+      ${r.customer_id && !r.dnc && !r.opted_out ? `<button class="btn ghost" data-rdnc="${r.customer_id}">No more marketing</button>` : ''}
+      ${r.opted_out ? '' : `<button class="btn ghost" data-rstop="${esc(r.from)}" data-rid="${r.id}">Stop all texts</button>`}</div>` : ''}
   </div>`).join('') || `<p class="mu">${status === 'open' ? 'Nothing waiting. All replies answered.' : 'None.'}</p>`}</div>`;
   el.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => vaReplies(el, b.dataset.rs));
   el.querySelectorAll('[data-rd]').forEach(b => b.onclick = async () => {
-    const note = el.querySelector(`[data-rn="${b.dataset.rd}"]`).value.trim();
+    const note = el.querySelector(`[data-rn="${b.dataset.rd}"]`).value.trim() || (rows.find(r => r.id === b.dataset.rd)?.opted_out ? 'All texts stopped' : '');
     if (!note) { alert('Add a short note of what you did first.'); return; }
     const { error } = await sb.rpc('reply_set', { p_id: b.dataset.rd, p_status: 'done', p_note: note });
     if (error) alert(error.message); else vaReplies(el, status);
@@ -81,9 +81,18 @@ async function vaReplies(el, status = 'open') {
     if (error) alert(error.message); else vaReplies(el, status);
   });
   el.querySelectorAll('[data-rstop]').forEach(b => b.onclick = async () => {
-    if (!confirm('Stop every text to this number, including service texts?')) return;
+    if (!confirm('Stop every text to this number, including service texts? Press OK to stop them. The reply then moves to Done.')) return;
+    b.disabled = true;
     const { error } = await sb.rpc('va_optout_add', { p_org: S.org.id, p_mobile: b.dataset.rstop, p_reason: 'Asked by text reply' });
-    if (error) alert(error.message); else vaReplies(el, status);
+    if (error) { b.disabled = false; alert(error.message); return; }
+    // the job is finished once the number is stopped, so close the reply too (keeps any note typed)
+    const row = rows.find(r => r.id === b.dataset.rid);
+    if (row?.status === 'open') {
+      const typed = el.querySelector(`[data-rn="${row.id}"]`)?.value.trim();
+      const { error: e2 } = await sb.rpc('reply_set', { p_id: row.id, p_status: 'done', p_note: typed ? `All texts stopped. ${typed}` : 'All texts stopped' });
+      if (e2) alert(`All texts to this number are stopped, but the reply couldn't be moved to Done: ${e2.message}`);
+    }
+    vaReplies(el, status);
   });
 }
 
