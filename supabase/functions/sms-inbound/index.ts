@@ -43,7 +43,8 @@ async function kindOf(from: string, orgs: string[], raw: string, unsubscribe = f
     for (const org_id of orgs) await sb.from("sms_suppression").upsert({ org_id, mobile: from, reason: `Replied ${body.slice(0, 20) || "STOP"}`, source: "sms-inbound" });
     return "stop";
   }
-  if (/^(START|UNSTOP|YES)\b/.test(body) && body.length <= 8) {
+  // YES is an ordinary answer now that staff text customers back (Hangr Replies, 22 Dec 2026), not an opt-in
+  if (/^(START|UNSTOP)\b/.test(body) && body.length <= 8) {
     for (const org_id of orgs) await sb.from("sms_suppression").delete().eq("org_id", org_id).eq("mobile", from);
     return "start";
   }
@@ -70,6 +71,8 @@ async function mobileMessage(req: Request) {
     // delivery receipt: one per part, so only move a sent text on, never back
     const upd = p.status === "delivered" ? { status: "delivered" } : { status: "failed", error: "Not delivered (Mobile Message)" };
     await sb.from("sms_sends").update(upd).eq("provider", "mobilemessage").eq("provider_sid", String(p.message_id)).eq("status", "sent");
+    // answers staff typed in Hangr Replies
+    await sb.from("reply_answers").update(upd).eq("provider_sid", String(p.message_id)).eq("status", "sent");
   }
   return Response.json({ ok: true });
 }
