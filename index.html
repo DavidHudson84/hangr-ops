@@ -198,6 +198,14 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 @media (max-width:1000px){.lp-sys{grid-template-columns:1fr}.lp-hero{grid-template-columns:1fr;gap:28px}.lp-feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.lp{padding:0 16px 30px}.lp-top{padding:16px 0}.lp-link{display:none}.lp-hero{padding:16px 0 30px}.lp-hero h1{font-size:32px}.lp-hero p{font-size:15.5px}.lp-feat{grid-template-columns:1fr}.lp-video{padding:10px;border-radius:12px}.lp-week{padding:20px}}
 @media (max-width:600px){.seg button{padding:5px 8px;font-size:12px}.tile .v{font-size:20px}th,td{padding:5px 6px}.card{padding:13px 13px}}
+/* Announcements */
+body.ro #app:has(.ann)::before{display:none}
+.ann-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.ann-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:6px}
+.ann-k{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;cursor:pointer;color:var(--ink);font-size:13px}.ann-k:has(:checked){border-color:var(--brass);background:var(--accent-soft)}
+.ann-k input{margin:0 6px 0 0}.ann-k span{display:block;color:var(--mute);font-size:12px;margin-top:3px;line-height:1.4}
+.ann-g{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}.ann-g label,.ann-o{font-size:14px;color:var(--ink);margin:4px 0;cursor:pointer}
+@media(max-width:900px){.ann-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -216,6 +224,7 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="shared/hangr.js?v=20261211a"></script>
+<script src="shared/messages.js?v=20261223a"></script>
 <script src="marketing.js?v=20261217pr2"></script>
 <script src="email.js?v=20261216wd"></script>
 <script src="labour.js?v=20261221wk"></script>
@@ -227,6 +236,7 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 <script src="va.js?v=20261223a"></script>
 <script src="training.js?v=20261211a"></script>
 <script src="ask.js?v=20261211b"></script>
+<script src="announce.js?v=20261223a"></script>
 <script src="design/templates.js?v=20261211i"></script>
 <script src="mkt.js?v=20261218sds"></script>
 <script src="onboard.js?v=20261211a"></script>
@@ -235,6 +245,6 @@ body.ro #app button:disabled,body.ro #app input:disabled,body.ro #app textarea:d
 <script src="infographic.js?v=20261211b"></script>
 <script src="sds.js?v=20261219a"></script>
 <script type="module" src="supabase/functions/mkt-blog/check.js?v=20261211a"></script>
-<script src="app.js?v=20261218sds"></script>
+<script src="app.js?v=20261223an"></script>
 </body>
 </html>

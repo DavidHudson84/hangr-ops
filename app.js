@@ -72,6 +72,7 @@ async function boot() {
   S.platform = (pa.data || []).length > 0; S.mems = mem.data || []; S.orgs = orgs.data || [];
   await mktLoad();
   if (!S.orgs.length) {
+    if (await annOnly()) return;   // someone who only sends announcements (announce.js)
     app.innerHTML = `<div class="card login"><h2>Account not active yet</h2><p>You're signed in as ${esc(S.user.email)}, but this login hasn't been given access to a business. Ask David to activate it.</p><button class="btn ghost" onclick="signOut()">Sign out</button></div>`;
     return;
   }
@@ -80,6 +81,7 @@ async function boot() {
   $('#hdr').hidden = false; $('#who').textContent = S.user.email;
   sb.auth.getSession().then(({ data }) => window.HangrAuth?.switcher($('#hangrApps'), 'ops', data.session?.access_token));
   window.addEventListener('hashchange', route); route();
+  if (typeof annStart === 'function') annStart();   // staff announcements: pop-up and menu item (announce.js)
 }
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
@@ -107,6 +109,7 @@ const ICON = {
   labour: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
   ask: '<path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h12a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 18 16h-7l-4.5 4v-4H6a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 8.5a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.2M12 13.2h.01"/>',
+  announce: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H13l-4 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z"/><path d="M12 7.5v4M12 13.8h.01"/>',
   training: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/><path d="M6.5 8h2.5M6.5 11h2.5M15 8h2.5M15 11h2.5"/>',
   hm: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   work: '<rect x="3" y="7.5" width="18" height="12.5" rx="2"/><path d="M8.5 7.5V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5v2M3 13h18M11 13v2h2v-2"/>',
@@ -134,6 +137,7 @@ function navModel() {
   if (isVA()) m.push({ key: 'marketing', label: 'Daily jobs', href: '#/va/health', match: ['#/va', '#/draw', '#/reviews'], def: '#/va/health', alias: { '#/draw': '#/va/draw', '#/reviews': '#/va/reviews' }, kids: [{ items: VA_TABS.map(([k, t]) => [`#/va/${k}`, t]) }] });
   if (canUpload()) m.push({ key: 'upload', label: 'Upload', href: '#/upload', match: ['#/upload'] });
   if (isAdmin() || (st.length && !isVA())) m.push({ key: 'ask', label: 'Ask Hangr', href: '#/ask', match: ['#/ask'] });
+  if (typeof annShown === 'function' && annShown()) m.push(annNav());
   m.push({ key: 'training', label: 'Training', href: '#/training', match: ['#/training'] });
   if (isViewer()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/health', match: ['#/admin'], def: '#/admin/health', kids: [{ items: [['#/admin/health', 'Data health']] }] });
   if (canEdit()) m.push({ key: 'admin', label: 'Admin', href: '#/admin/people', match: ['#/admin'], def: '#/admin/people', kids: [{ items: ADMIN_TABS.map(([k, t]) => [`#/admin/${k}`, t]) }] });
@@ -518,6 +522,7 @@ let tidyQ = 0;
 const RO_BTN = /\b(save|approve|apply|send|delete|remove|add|confirm|redraw|sign off|unlock|lock|switch|load|upload|mark|credit|log|cancel|create|edit|reset|invite|run|set|move|draw|pick|queue|undo|turn|enable|disable|new|update|keep|replace|clear|record|recalculate|prepare)\b/i;
 function roLock(root) {
   if (!document.body.classList.contains('ro')) return;
+  if (root.querySelector('.ann')) return;   // Announcements: a view-only login may still be a sender; the database decides
   root.querySelectorAll('button:not([data-ro]),textarea,input:not([data-ro]),[contenteditable="true"]').forEach(el => {
     el.dataset.ro = 1;
     if (el.closest('.seg') || el.id === 'csv' || /csv|download|print|see all|show|hide|more|back|next|prev/i.test(el.textContent)) return;
@@ -536,6 +541,7 @@ function route(keep) {
   markNav(); if (!keep) window.scrollTo(0, 0);
   const go = (fn, ...a) => fn(...a).catch(e => { app.innerHTML = `<div class="card err">Something went wrong: ${esc(e.message || e)}</div>`; console.error(e); });
   if (h[0] === 'training') return go(trainingView, h[1], h[2]);
+  if (h[0] === 'announcements') return go(announceView, h[1], h[2]);
   if (h[0] === 'ask' && (isAdmin() || myStores().length)) return go(askView);
   if (h[0] === 'store' && h[1]) return go(storeView, h[1], h[2]);
   if (h[0] === 'upload' && canUpload()) return go(uploadView);

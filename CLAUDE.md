@@ -301,3 +301,14 @@ Hangr-owned library of supplier safety data sheets shared by every business (par
 ## Hangr Replies (0144, 22 Dec 2026)
 
 Separate repo `hangr-replies`; the data lives here. `rp_*` functions check `app.can_reply(org)` (org admin, VA, or a `reply_access` row while still a member) and are revoked from anon; `rp_answer_end` and `rp_push_targets` are service role only. Edge Function `replies` (verify_jwt off, checks callers itself) sends through Mobile Message in two steps: `rp_answer_begin` with the person's own login, then `rp_answer_end`. The message id comes from the phone, so a retry never sends twice. Answers go in `reply_answers`, never `sms_sends`. Trigger `reply_notify` on `sms_replies` calls the function for new replies and can never block the insert. The notification keys were made by the function on first use and sit in `internal_secrets` key `vapid`; replacing them breaks every subscribed phone. `internal_secrets` key `replies_live`='on' shows Replies in the app switcher.
+
+## Announcements (0145, 23 Dec 2026; `announce.js`, `shared/messages.js`)
+
+Staff messages from the business: unread ones show full screen after sign-in in every Hangr app. Not a chat tool; SameDay's driver messages are separate. Schema `msg` is closed (RLS on, no policies, nothing granted); everything goes through `public.msg_*`. **Off per business until an admin switches it on** (Announcements > Who can send); while off, `msg_inbox` returns nothing and nothing can be sent.
+
+- **Who's asking:** `msg.me()` wraps `training.who()`, so a SameDay PIN token or an email login with a fresh code. Only `msg_inbox`, `msg_read` and `msg_reply` are open to anon (they need a PIN token). Sending needs an email login.
+- **Who may send:** admins to anyone and store co-ordinators to their own stores, both read live from memberships. Anyone else is a row in `msg.senders` (person, scope), added by SQL. Never put names in this repo.
+- **Audience** is keys (`all`, `stores`, `store:<id>`, `team:plant|drivers|office|dr_drapes`, `person:<id>`) matched to `msg.tags()` when it's read, so starters and leavers sort themselves out. External people are left out of `all` but can be named.
+- **Read** is one receipt per person across all apps. A must-read only counts when Got it is pressed; Later hides it until the next sign-in. Replies go to the sender and admins unless the sender lets everyone see them.
+- **`shared/messages.js`** is separate from `shared/hangr.js`, has no dependencies and must never break or block an app. Apps load it `async`; bump its `?v=` in every app when it changes. It does nothing under `/demo/`.
+- `roLock` skips this screen: a view-only login can be a sender. `annOnly()` gives a sender with no other Ops access just this screen.
