@@ -573,13 +573,13 @@
           _n: R.length,
         };
       },
-      replies_list: ({ p_status = 'open' }) => demoReplies().filter(r => p_status === 'all' || r.status === p_status),
+      replies_list: ({ p_status = 'open' }) => { const sup = new Set(T.sms_suppression.map(o => o.mobile)); return demoReplies().filter(r => p_status === 'all' || r.status === p_status).map(r => ({ ...r, opted_out: sup.has('+61' + String(r.from).replace(/\D/g, '').replace(/^61/, '0').slice(1)) })); },
       reply_set: ({ p_id, p_status, p_note }) => { const r = demoReplies().find(x => x.id === p_id); if (r) { r.status = p_status; r.note = p_note || r.note; r.handled_at = p_status === 'done' ? new Date().toISOString() : null; } return true; },
       va_optouts: () => ({
         optouts: T.sms_suppression.slice().sort((a, b) => a.opted_out_at < b.opted_out_at ? 1 : -1).map(o => ({ mobile: o.mobile.replace(/^\+61/, '0'), customer: M.customers.find(c => c.mobile && '+61' + c.mobile.slice(1) === o.mobile)?.full || '', at: o.opted_out_at, reason: o.reason })),
         dnc: T.do_not_contact.map(d => { const c = M.customers.find(x => x.id === d.customer_id); return { customer: c?.full || '', store: c?.st.name || '', at: d.logged_at, reason: d.reason }; }),
       }),
-      va_optout_add: ({ p_mobile, p_reason }) => { const d = String(p_mobile || '').replace(/\D/g, ''); if (!/^04\d{8}$/.test(d)) throw new Error('That doesn\'t look like an Australian mobile.'); T.sms_suppression.push({ org_id: M.ORG_ID, mobile: '+61' + d.slice(1), reason: p_reason || 'Added by hand', source: 'admin', opted_out_at: new Date().toISOString() }); return true; },
+      va_optout_add: ({ p_mobile, p_reason }) => { const d = String(p_mobile || '').replace(/\D/g, '').replace(/^614/, '04'); if (!/^04\d{8}$/.test(d)) throw new Error('That doesn\'t look like an Australian mobile.'); if (T.sms_suppression.some(o => o.mobile === '+61' + d.slice(1))) return true; T.sms_suppression.push({ org_id: M.ORG_ID, mobile: '+61' + d.slice(1), reason: p_reason || 'Added by hand', source: 'admin', opted_out_at: new Date().toISOString() }); return true; },
       va_dnc_add: ({ p_customer, p_reason }) => { if (!T.do_not_contact.some(d => d.customer_id === p_customer)) T.do_not_contact.push({ org_id: M.ORG_ID, customer_id: p_customer, reason: p_reason || null, logged_by: 'karen@example.com.au', logged_at: new Date().toISOString() }); demoReplies().forEach(r => { if (r.customer_id === p_customer) r.dnc = true; }); return true; },
       customer_fixups: () => demoFixups(),
       customer_fixup_skip: ({ p_customer }) => { const f = demoFixups(); f.rows = f.rows.filter(r => r.customer_id !== p_customer); f.total = f.rows.length; return true; },
@@ -686,6 +686,7 @@
       },
       'store-reports': body => {
         if (body.mode === 'test') return { to: ['karen@example.com.au'] };
+        if (body.mode === 'page') return { to: String(body.to || '').split(/[,;\s]+/).filter(Boolean), note: 'Demo: nothing is emailed.' };
         return body.kind === 'marketing' ? marketingReport(body.week) : storeReport(body.store_id, body.week, !!body.labour);
       },
     };

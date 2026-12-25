@@ -206,12 +206,19 @@
    "wait": "h2:text=Who worked",
    "do": [
     {
+     "hl": ".tiles",
+     "block": "start"
+    },
+    {
+     "pause": 1500
+    },
+    {
      "hl": "h2:text=Who worked",
      "block": "start"
     }
    ],
-   "say": "Click any week to see who worked it: hours each day, their section and the cost. Shifts over fourteen hours are flagged so a missed clock-off doesn't hide in the average.",
-   "secs": 9.82
+   "say": "Click any week to see it in full. The plant turned out almost twenty-eight thousand dollars of work that week, ex GST, at a wage cost just under thirty-three percent. Below that, who worked: hours each day, their section and the cost. Shifts over fourteen hours are flagged, and the whole week downloads or goes to a manager by email in one click.",
+   "secs": 20.74
   },
   {
    "hash": "#/labour/stores",
@@ -360,8 +367,8 @@
      "block": "start"
     }
    ],
-   "say": "When customers reply to a text, it lands here with the message they were answering. Someone rings them back or passes it to the store, then marks it done. Anyone who replies stop is taken off automatically.",
-   "secs": 12.14
+   "say": "When customers reply to a text, it lands here with the message they were answering. Someone rings them back or passes it to the store, then marks it done. Anyone who replies stop is taken off automatically, and Stop all texts takes a number off everything and closes the reply in one go.",
+   "secs": 16.39
   },
   {
    "hash": "#/marketing/reviews",
